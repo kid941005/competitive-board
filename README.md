@@ -10,7 +10,7 @@
 - **第一部分 · 友商关键词检索** —— `/admin/news` 可一键按友商公司名生成 Google News 检索源（中文名 / 英文名各一条），新增源语言默认中文，可切换英文或两者。
 - **第一部分 · Agent 推送（开放 API）** —— `POST /api/v1/news` 让 Agent / 脚本用 `ingest` 令牌把市场消息批量推进看板，支持 dry-run、幂等重试与去重（见 [API](#api)）。
 - **主题与自适应** —— 顶栏右侧可切「跟随系统 / 浅色 / 深色」，选择记在本机、即切即生效；≤640px 窄屏下顶栏换行、导航横向滑动、表单与卡片单列。
-- **液态玻璃界面** —— 顶栏、面板、表格、登录卡、新闻卡、表单与浮层统一换成半透明玻璃质感（高光描边 + 背景模糊 + 柔和阴影）；宽屏下页面铺满窗口、导航 dock 居中，消息时间轴整条贯通，覆盖层单独放在 `liquid-glass.css`，不改原有布局契约。
+- **液态玻璃界面** —— 按 `design-system-liquid-glass` 技能升级到 Liquid Glass 3.0：真折射 SVG 滤镜、镜面高光、1px 边缘光与冷暖色散边；顶栏、面板、表格、登录卡、新闻卡、表单与浮层统一玻璃质感，指针移动时高光跟随（`glass.js`）；宽屏铺满窗口、导航 dock 居中、时间轴贯通，覆盖层单独放在 `liquid-glass.css`，不改原有布局契约。
 - **结构化运行日志** —— 每个请求一行 JSON（时间 / 级别 / 请求 ID / 方法 / 路径 / 状态码 / 耗时 / 用户），请求 ID 同时回写响应头并显示在页脚，用户报问题时可直接对上日志（见 [运行日志](#运行日志)）。
 - **第二部分 · 性能参数横向对比**（`/compare`，P0）—— 三类压电器件、11 个型号、80+ 指标横向拉平：最优值高亮、差异 / 缺失过滤、溯源浮层、Excel / CSV / JSON 导出。
 
@@ -28,10 +28,9 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.7.0**（2026-11-27）。本版新增**按友商公司名生成检索源**与**Agent 推送开放 API（`POST /api/v1/news`）**：
-> `/admin/news` 可一键把友商公司名变成 Google News 关键词源；Agent / 脚本可用 `ingest` 令牌把抓到的市场消息批量推进看板，
-> 支持 dry-run、幂等重试与全库统一去重。数据库仍是 **schema v9**，不新增迁移；既有页面与 `/api/v1` 接口保持兼容。
-> 变更明细见 [v1.7.0 发布说明](docs/releases/v1.7.0.md)。
+> 当前版本 **v1.8.0**（2026-11-28）。本版在上一轮宽屏布局修正的基础上，用 **Liquid Glass 3.0** 重做全站玻璃质感：SVG 位移滤镜真折射、指针跟随高光、边缘色散与内外双层高光；深浅色自动适配，并保留 `backdrop-filter` 不可用时的半透明降级。
+> 数据库仍是 **schema v9**，不新增迁移，页面路由与 `/api/v1` 接口无变化。
+> 变更明细见 [v1.8.0 发布说明](docs/releases/v1.8.0.md)。
 
 ## 界面预览
 
@@ -63,7 +62,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.7.0
+  ghcr.io/kid941005/competitive-board:1.8.0
 ```
 
 镜像公开可拉，无需登录。首次启动的初始管理员密码在 `docker compose logs app`（或 `docker logs competitive-board`）里。
@@ -866,9 +865,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.7.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.7.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -911,19 +910,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.7.0
+  ghcr.io/kid941005/competitive-board:1.8.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.7.0 -t competitive-board:1.7.0 ./backend
+docker build --build-arg APP_VERSION=1.8.0 -t competitive-board:1.8.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.7.0
+  competitive-board:1.8.0
 ```
 
 ### 配置项在哪改
@@ -934,7 +933,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.7.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.8.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1013,7 +1012,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.7.0`（[发布说明](docs/releases/v1.7.0.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.0`（[发布说明](docs/releases/v1.8.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1054,13 +1053,13 @@ python tests/test_news_clip.py        # 10 项：手工补录（公众号字段�
 python tests/test_news_link.py        # 14 项：Google News 跳转页解析、按需跳转、后台回填、代理透传
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
-python tests/test_liquid_glass.py     #  3 项：玻璃层引入顺序、CSS 契约、静态资源可访问
+python tests/test_liquid_glass.py     #  4 项：玻璃层引入顺序、CSS 契约、静态资源可访问、glass.js 可访问
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
 node tests/js/test_filter.js          #  8 项：关键词过滤纯逻辑（与后端同一套语义）
 # 或 pytest tests/
 ```
 
-当前自动化测试共 **444 项**（后端 424 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
+当前自动化测试共 **445 项**（后端 425 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
 
 - **对比逻辑**：最优值方向与并列、单一值不给最优、`target`/文本指标不判定、缺失不计零、容差不误判、完整度、指标按大类裁剪、CSV 导入四类错误
 - **规格书识别**：脚注防护、单位换算、**L/min 与 µL/min 必须换算而不是原样落库**、**紧贴数值的是别的单位时宁可不取**、**短英文别名不命中单词内部（kp ⊄ kPa）**、区间取上限（确认写入时温度会补出下限）、修饰语降权、别名不重复计数、多页页码
@@ -1144,7 +1143,7 @@ backend/
 │   ├── news_link.py      原文链接解析：Google News 跳转页 → 真实地址（按需解析 + 后台回填）
 │   ├── news_sources.py   内置订阅源清单 + 按友商公司名生成检索源
 │   ├── templates/        登录 / 对比 / 市场消息 / 手工补录 / 规格书 / 批量导入 / 产品管理 / 账号 / 令牌 / 设置 / 403
-│   └── static/           app.css, liquid-glass.css, theme.js, filter.js, compare.js,
+│   └── static/           app.css, liquid-glass.css, glass.js, theme.js, filter.js, compare.js,
 │                         products.js, datasheet.js, import.js, product-edit.js, news.js（零依赖）
 ├── tests/                test_compare / test_datasheet / test_datasheet_import
 │                         test_import_export / test_product_edit / test_api_v1

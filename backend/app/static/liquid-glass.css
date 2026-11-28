@@ -231,6 +231,11 @@ body {
 
 /* ── 面板与表格 ── */
 .panel { border-radius: 22px; padding: 18px 20px; }
+.panel + .panel { margin-top: 20px; }
+/* 顶栏 sticky 后高度约 77px；表格吸附位置下移，避免表头被顶栏盖住 */
+.table-wrap { top: 84px; max-height: calc(100vh - 130px); }
+/* 切换分类筛选时保持表格容器高度，避免页面变短后滚动位置被拉回顶部、表头跳动 */
+.table-wrap.compare-table { min-height: min(calc(100vh - 130px), 760px); }
 .panel.notes { background-color: var(--surface-2); }
 .panel-head h2 { font-size: 14px; letter-spacing: -.1px; }
 .table-wrap {
@@ -481,12 +486,58 @@ body {
 @media (min-width: 1200px) {
   body {
     max-width: none;
-    padding-left: clamp(20px, 2.4vw, 40px);
-    padding-right: clamp(20px, 2.4vw, 40px);
+    padding-left: clamp(28px, 4vw, 88px);
+    padding-right: clamp(28px, 4vw, 88px);
   }
   .topbar { padding-left: 18px; padding-right: 18px; }
   .mainnav { flex: 0 1 auto; gap: 4px; }
   .mainnav a { padding-left: 15px; padding-right: 15px; }
+
+  /* 宽屏下管理表单横向铺满，避免所有控件都挤在左边 */
+  .userform { align-items: flex-end; gap: 16px 18px; }
+  .userform > .ds-field,
+  .userform > .field.inline { flex: 1 1 200px; min-width: 0; }
+  .userform > .ds-field .ds-input,
+  .userform > .ds-field .ds-select,
+  .userform > .field.inline input,
+  .userform > .field.inline select { width: 100%; min-width: 0; }
+  .userform > .scope-pick {
+    flex: 2 1 380px; align-items: stretch; justify-content: space-between;
+  }
+  .userform > .scope-pick .scope-item { flex: 1 1 140px; }
+  .userform > .btn { flex: 0 0 auto; }
+
+  /* 系统设置：标签+说明在左，输入框占满右侧，避免右侧大片留白 */
+  .settingrow {
+    grid-template-columns: minmax(320px, 0.9fr) minmax(480px, 1.6fr);
+    grid-template-areas: "meta input" "note input";
+    gap: 4px 32px;
+    align-items: center;
+  }
+  .settingrow > .settingmeta { grid-area: meta; align-self: end; }
+  .settingrow > .settinginput { grid-area: input; align-self: center; }
+  .settingrow > .settingnote { grid-area: note; align-self: start; }
+
+  /* 变更日志筛选：五个下拉与关键词一起横向铺满 */
+  .logfilters { align-items: flex-end; gap: 12px 14px; }
+  .logfilters > .ds-field { flex: 1 1 120px; min-width: 0; }
+  .logfilters > .ds-field .ds-select { width: 100%; min-width: 0; }
+  .logfilters > .ds-field.grow { flex: 2 1 300px; }
+  .logfilters > .ds-field.grow .ds-input { width: 100%; min-width: 0; }
+  .logfilters > .btn { flex: 0 0 auto; }
+}
+
+@media (min-width: 1600px) {
+  /* 导航绝对居中，位置只由顶栏宽度决定，不随页面标题宽度漂移 */
+  .topbar { position: relative; }
+  .brand { max-width: calc(50% - 540px); min-width: 0; overflow: hidden; }
+  .brand > div { min-width: 0; }
+  .brand h1, .brand p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mainnav {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    margin: 0; gap: 8px;
+  }
+  .mainnav a { padding-left: 22px; padding-right: 22px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -502,4 +553,164 @@ body {
 .news-day-head { padding-left: 70px; }
 @media (max-width: 640px) {
   .news-day-head { padding-left: 26px; }
+}
+
+/* ── Liquid Glass 3.0：真折射 / 镜面高光 / 边缘光 / 色散 ───────────── */
+.lg-defs { position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+
+:root {
+  --lg-refract: url(#lg-distort);
+  --lg-refract-soft: url(#lg-distort-soft);
+  --lg-shine: .30;
+  --lg-surface: rgba(255, 255, 255, .30);
+  --lg-surface-strong: rgba(255, 255, 255, .44);
+  --lg-border: rgba(255, 255, 255, .55);
+  --lg-page-bg:
+    radial-gradient(60% 50% at 12% -8%, rgba(10, 132, 255, .34), transparent 62%),
+    radial-gradient(50% 46% at 88% 4%, rgba(168, 85, 247, .26), transparent 58%),
+    radial-gradient(58% 50% at 50% 108%, rgba(100, 210, 255, .34), transparent 58%),
+    linear-gradient(160deg, #e9f3ff 0%, #f8fbff 48%, #ecf8ff 100%);
+  --lg-specular:
+    radial-gradient(130% 100% at var(--lg-mx, 16%) var(--lg-my, -12%), rgba(255, 255, 255, .62), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, .34), rgba(255, 255, 255, .12) 42%, rgba(255, 255, 255, .06) 68%, rgba(255, 255, 255, .20));
+  --lg-edge:
+    inset 0 1px 1px rgba(255, 255, 255, .96),
+    inset 0 0 0 1px rgba(255, 255, 255, .28),
+    inset 1.2px 0 1.2px rgba(255, 70, 120, .10),
+    inset -1.2px 0 1.2px rgba(0, 170, 255, .12),
+    inset 0 -10px 18px -14px rgba(255, 255, 255, .38);
+  --lg-shadow: 0 18px 48px rgba(8, 12, 20, .14), 0 2px 8px rgba(8, 12, 20, .07);
+  --lg-shadow-lg: 0 26px 70px rgba(8, 12, 20, .18), 0 5px 16px rgba(8, 12, 20, .08);
+}
+
+:root[data-theme="dark"] {
+  --lg-shine: .16;
+  --lg-surface: rgba(20, 27, 40, .34);
+  --lg-surface-strong: rgba(30, 40, 58, .48);
+  --lg-border: rgba(255, 255, 255, .17);
+  --lg-page-bg:
+    radial-gradient(60% 50% at 12% -8%, rgba(64, 156, 255, .34), transparent 62%),
+    radial-gradient(50% 46% at 88% 4%, rgba(160, 80, 255, .26), transparent 58%),
+    radial-gradient(58% 50% at 50% 108%, rgba(100, 210, 255, .18), transparent 58%),
+    linear-gradient(160deg, #070b14 0%, #0c1220 100%);
+  --lg-specular:
+    radial-gradient(130% 100% at var(--lg-mx, 16%) var(--lg-my, -12%), rgba(255, 255, 255, .18), transparent 58%),
+    linear-gradient(135deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .06) 42%, rgba(255, 255, 255, .03) 68%, rgba(255, 255, 255, .11));
+  --lg-edge:
+    inset 0 1px 1px rgba(255, 255, 255, .34),
+    inset 0 0 0 1px rgba(255, 255, 255, .12),
+    inset 1.2px 0 1.2px rgba(255, 70, 120, .08),
+    inset -1.2px 0 1.2px rgba(0, 170, 255, .10),
+    inset 0 -10px 18px -14px rgba(0, 0, 0, .35);
+  --lg-shadow: 0 18px 48px rgba(0, 0, 0, .42), 0 2px 10px rgba(0, 0, 0, .24);
+  --lg-shadow-lg: 0 26px 70px rgba(0, 0, 0, .55), 0 5px 16px rgba(0, 0, 0, .30);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] {
+    --lg-shine: .16;
+    --lg-surface: rgba(20, 27, 40, .34);
+    --lg-surface-strong: rgba(30, 40, 58, .48);
+    --lg-border: rgba(255, 255, 255, .17);
+    --lg-page-bg:
+      radial-gradient(60% 50% at 12% -8%, rgba(64, 156, 255, .34), transparent 62%),
+      radial-gradient(50% 46% at 88% 4%, rgba(160, 80, 255, .26), transparent 58%),
+      radial-gradient(58% 50% at 50% 108%, rgba(100, 210, 255, .18), transparent 58%),
+      linear-gradient(160deg, #070b14 0%, #0c1220 100%);
+    --lg-specular:
+      radial-gradient(130% 100% at var(--lg-mx, 16%) var(--lg-my, -12%), rgba(255, 255, 255, .18), transparent 58%),
+      linear-gradient(135deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, .06) 42%, rgba(255, 255, 255, .03) 68%, rgba(255, 255, 255, .11));
+    --lg-edge:
+      inset 0 1px 1px rgba(255, 255, 255, .34),
+      inset 0 0 0 1px rgba(255, 255, 255, .12),
+      inset 1.2px 0 1.2px rgba(255, 70, 120, .08),
+      inset -1.2px 0 1.2px rgba(0, 170, 255, .10),
+      inset 0 -10px 18px -14px rgba(0, 0, 0, .35);
+    --lg-shadow: 0 18px 48px rgba(0, 0, 0, .42), 0 2px 10px rgba(0, 0, 0, .24);
+    --lg-shadow-lg: 0 26px 70px rgba(0, 0, 0, .55), 0 5px 16px rgba(0, 0, 0, .30);
+  }
+}
+
+body {
+  background: var(--lg-page-bg);
+  background-attachment: fixed;
+}
+
+.topbar,
+.panel,
+.panel.notes,
+.table-wrap,
+.logincard,
+.empty-state,
+.source-item,
+.news-body,
+.appfoot,
+.popover {
+  background-color: var(--lg-surface);
+  background-image:
+    radial-gradient(260px circle at var(--lg-mx, 16%) var(--lg-my, -12%), rgba(255, 255, 255, var(--lg-shine)), transparent 65%),
+    var(--lg-specular);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-edge);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(180%);
+  backdrop-filter: var(--lg-refract) saturate(200%) brightness(1.06);
+}
+.topbar,
+.logincard,
+.table-wrap { background-color: var(--lg-surface-strong); }
+
+.mainnav {
+  background-color: rgba(255, 255, 255, .18);
+  background-image: var(--lg-specular);
+  border-color: var(--lg-border);
+  box-shadow: var(--lg-shadow), var(--lg-edge);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: var(--lg-refract-soft) saturate(190%);
+}
+:root[data-theme="dark"] .mainnav { background-color: rgba(255, 255, 255, .06); }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .mainnav { background-color: rgba(255, 255, 255, .06); }
+}
+
+.btn.ghost,
+.picker-toggle,
+.rolebadge,
+.ds-input,
+.ds-select,
+.search,
+.field input,
+.field select,
+.settinginput input,
+.settinginput select,
+.clip-urls,
+.chip,
+.tab,
+.theme-select {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .08));
+  border-color: var(--lg-border);
+  box-shadow: var(--glass-inner), 0 2px 8px rgba(8, 12, 20, .05);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: var(--lg-refract-soft) saturate(190%);
+}
+
+.btn:hover { box-shadow: var(--lg-shadow), 0 10px 26px rgba(10, 132, 255, .32), inset 0 1px 1px rgba(255, 255, 255, .60); }
+
+@supports not (backdrop-filter: blur(1px)) {
+  .topbar, .panel, .panel.notes, .table-wrap, .logincard, .empty-state,
+  .source-item, .news-body, .appfoot, .popover, .mainnav {
+    background-color: rgba(255, 255, 255, .94);
+  }
+  :root[data-theme="dark"] .topbar,
+  :root[data-theme="dark"] .panel,
+  :root[data-theme="dark"] .table-wrap,
+  :root[data-theme="dark"] .logincard,
+  :root[data-theme="dark"] .news-body,
+  :root[data-theme="dark"] .appfoot,
+  :root[data-theme="dark"] .popover,
+  :root[data-theme="dark"] .mainnav {
+    background-color: rgba(28, 34, 48, .96);
+  }
 }
