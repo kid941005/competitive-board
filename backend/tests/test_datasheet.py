@@ -176,6 +176,20 @@ def test_unit_conversion_mbar_to_kpa():
     assert abs(c.value_num - 1.42) < 1e-9
 
 
+def test_foreign_pressure_unit_converts():
+    """psi 不在字典单位里，但必须按真实换算落库，不能把 1.42 psi 当 1.42 kPa。"""
+    c = _one("静压 1.42 psi", key="pressure_air")
+    assert c is not None and c.converted is True
+    assert abs(c.value_num - 9.79) < 0.02, c.value_num
+
+
+def test_foreign_flow_unit_converts():
+    """0.5 mL/s = 30 mL/min = 0.03 L/min，跨单位不能静默保留原值。"""
+    c = _one("空气流量 0.5 mL/s")
+    assert c is not None and c.converted is True
+    assert abs(c.value_num - 0.03) < 1e-9, c.value_num
+
+
 # ── 误配防护 ───────────────────────────────────────────────────────────────
 def test_qualifier_is_flagged():
     """「压力型」不是取值标签，必须降权并打标。"""

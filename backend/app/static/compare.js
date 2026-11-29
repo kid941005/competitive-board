@@ -302,7 +302,10 @@
     return "<div><dt>" + label + "</dt><dd" + (cls ? ' class="' + cls + '"' : "") + ">" + value + "</dd></div>";
   }
 
+  var lastCell = null;
+
   function openPopover(cell) {
+    lastCell = cell;
     var d = cell.dataset;
     popTitle.textContent = d.product + " · " + d.metric;
 
@@ -366,8 +369,9 @@
     pop.style.top = top + "px";
   }
 
-  function closePopover() {
+  function closePopover(restoreFocus) {
     pop.hidden = true;
+    if (restoreFocus && lastCell) lastCell.focus();
   }
 
   document.addEventListener("click", function (e) {
@@ -380,10 +384,15 @@
     if (pop && !pop.hidden && !e.target.closest("#popover")) closePopover();
   });
 
-  if (popClose) popClose.addEventListener("click", closePopover);
+  if (popClose) popClose.addEventListener("click", function () { closePopover(true); });
 
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closePopover();
+    if (e.key === "Escape") { closePopover(true); return; }
+    if (e.key !== "Enter" && e.key !== " ") return;
+    var cell = e.target.closest ? e.target.closest(".cell[data-trace]") : null;
+    if (!cell) return;
+    e.preventDefault();
+    openPopover(cell);
   });
 
   if (wrap) {

@@ -112,11 +112,11 @@
   <table class="matrix" id="matrix" style="--cols: {{ products|length }}">
     <thead>
       <tr>
-        <th class="metric-col">
+        <th class="metric-col" scope="col">
           <span class="th-label">指标</span>
         </th>
         {% for pr in products %}
-        <th class="prod-col">
+        <th class="prod-col" scope="col">
           <div class="prod-ent {{ ent_by_id[pr.entity_id].kind }}">{{ ent_by_id[pr.entity_id].name }}</div>
           <div class="prod-model">
             {{ pr.model }}
@@ -147,7 +147,7 @@
             data-diff="{{ '1' if row.differs else '0' }}"
             data-missing="{{ '1' if row.has_missing else '0' }}"
             data-name="{{ row.metric.name|lower }}">
-          <th class="metric-col">
+          <th class="metric-col" scope="row">
             <span class="m-name">{{ row.metric.name }}{% if row.metric.is_key_metric %}<i class="key-dot" title="关键指标"></i>{% endif %}</span>
             {% if row.metric.unit %}<span class="m-unit">{{ row.metric.unit }}</span>{% endif %}
             {% if row.metric.better == 'higher' %}<span class="m-better up">越高越好</span>
@@ -159,6 +159,7 @@
             {% set c = row.cells[pr.id] %}
             <td class="cell{% if row.metric.value_type != 'number' %} text{% endif %}{% if c.is_best %} best{% endif %}{% if c.is_missing %} missing{% endif %}"
                 {% if not c.is_missing %}
+                tabindex="0" role="button" aria-label="查看 {{ pr.model }} 的 {{ row.metric.name }} 来源"
                 data-trace="1"
                 data-product="{{ pr.model }}"
                 data-entity="{{ ent_by_id[pr.entity_id].name }}"

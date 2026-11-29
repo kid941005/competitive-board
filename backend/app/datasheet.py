@@ -19,6 +19,7 @@ from pathlib import Path
 
 from . import config, units
 from .models import SpecMetric
+from .numeric import parse_number
 
 # 标签后向后搜索的范围（字符）。太小会漏掉「标签在表头、数值在下一行」的版式，
 # 太大会把无关行抓进来。
@@ -27,7 +28,8 @@ WINDOW = 90
 # 紧跟在标签后、说明这不是一个取值标签的词
 _QUALIFIER_TAIL = ("型", "式", "比", "范围", "上限", "下限", "等级", "特性", "曲线")
 
-_NUM = r"[-+]?\d+(?:[.,]\d+)?"
+# 科学计数法同样要认：规格书里 2.5e-5 L/min 这类极小流量并不罕见。
+_NUM = r"[-+]?\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?"
 # 区间与比较符分开定义：_RANGE 曾单独存在但从未被引用（_RE_VALUE 里用的是命名组），
 # 留着只会让人以为区间解析走的是它。
 _CMP = r"(?:≥|≤|>=|<=|＞|＜|>|<|约|min\.?|max\.?)"
@@ -42,21 +44,28 @@ _RE_VALUE = re.compile(
 # 字典单位 2026-10-23 统一为「流量 mL/min、压力 kPa」，但 L/min / µL/min / mbar
 # 仍留在表里：导出模板的列头、历史规格书、旧表格里都还会出现，
 # 识别时按 metric.unit 取同义词，缺一条就等于「这份规格书认不出流量」。
+_FLOW_SYNS = (
+    "ml/min", "ml / min", "µl/min", "μl/min", "ul/min", "µl / min",
+    "l/min", "l / min", "lpm", "l/min.", "ml/s", "ml / s", "l/s", "l / s",
+    "l/h", "l / h", "m3/h", "m³/h", "sccm", "slm",
+)
+_PRESSURE_SYNS = (
+    "kpa", "mbar", "bar", "mpa", "pa", "psi", "mmh2o", "mm h2o",
+)
 UNIT_SYNONYMS: dict[str, tuple[str, ...]] = {
-    "mL/min": ("ml/min", "ml / min", "µl/min", "μl/min", "ul/min", "µl / min",
-               "l/min", "l / min", "lpm", "l/min."),
-    "L/min": ("l/min", "l / min", "lpm", "l/min.", "ml/min", "ml / min", "µl/min", "μl/min", "ul/min"),
-    "µL/min": ("µl/min", "μl/min", "ul/min", "ml/min", "ml / min", "µl / min", "l/min"),
-    "kPa": ("kpa", "mbar", "bar", "mpa", "pa"),
-    "Pa": ("pa", "kpa"),
-    "mbar": ("mbar", "kpa", "bar"),
+    "mL/min": _FLOW_SYNS,
+    "L/min": _FLOW_SYNS,
+    "µL/min": _FLOW_SYNS,
+    "kPa": _PRESSURE_SYNS,
+    "Pa": _PRESSURE_SYNS,
+    "mbar": _PRESSURE_SYNS,
     "dB(A)": ("db(a)", "dba", "db (a)", "db"),
-    "kHz": ("khz", "hz"),
+    "kHz": ("khz", "hz", "mhz"),
     "mW": ("mw", "w"),
     "W": ("w", "mw"),
     "V": ("vdc", "vpp", "vp-p", "vp", "v", "mv"),
-    "mm": ("mm", "cm"),
-    "g": ("g", "mg"),
+    "mm": ("mm", "cm", "um", "µm"),
+    "g": ("g", "mg", "kg"),
     "℃": ("℃", "°c", "degc", "摄氏度"),
     "h": ("h", "hrs", "hr", "hours", "小时"),
     "%": ("%",),
@@ -239,16 +248,16 @@ def _is_footnote(window: str, m: re.Match) -> bool:
     return before == "(" and after == ")"
 
 
-def _convert(value: float, found_unit: str, target_unit: str) -> tuple[float, bool]:
-    """换算交给 units.py（单一真相源）；这里只关心「换没换」。
+def _convert(value: float, found_unit: str, target_unit: str) -> tuple[float, bool, bool]:
+    """换算交给 units.py（单一真相源），返回 (值, 是否换算, 是否成功)。
 
-    换不了的时候**保持原值**而不是丢弃，是这个通道的历史行为：规格书识别出来的
-    候选一律进复核页由人确认，页面上看得到原文与命中单位。
+    换不了时必须让调用方丢弃这个候选，而不是原值落库 —— 1.42 psi 当成 1.42 kPa
+    会差近 7 倍，比少一条数据糟糕得多。
     """
     got = units.convert(value, found_unit, target_unit)
     if not got.ok:
-        return value, False
-    return got.value, got.converted
+        return value, False, False
+    return got.value, got.converted, True
 
 
 # ── 取值 ───────────────────────────────────────────────────────────────────
@@ -264,24 +273,35 @@ def _extract_condition(text: str) -> str | None:
 
 def _pack(
     m: re.Match, unit_found: str | None, metric: SpecMetric, window: str
-) -> tuple:
-    """把一个正则命中整理成 (数值, 文本值, 单位, 是否换算, 比较符, 条件)。"""
-    v1 = float(m.group("v1").replace(",", "."))
+) -> tuple | None:
+    """把一个正则命中整理成 (数值, 文本值, 单位, 是否换算, 比较符, 条件)。
+
+    单位认不出或跨维度换算失败时返回 None：调用方会跳过这个候选。
+    """
+    v1 = parse_number(m.group("v1"))
+    if v1 is None:
+        return None
     v2raw = m.group("v2")
     cmp_sign = (m.group("cmp") or "").strip()
     cond = _extract_condition(window)
 
     if v2raw:
-        v2 = float(v2raw.replace(",", "."))
+        v2 = parse_number(v2raw)
+        if v2 is None:
+            return None
         if metric.value_type == "number":
             # 数值型指标遇到区间（如 0~70 ℃）：取上限，原文区间写入条件。
             # 上限类指标关心的正是上界；下限类（功耗）取上界也是保守口径。
-            upper, _ = _convert(v2, unit_found or metric.unit, metric.unit)
+            upper, converted, ok = _convert(v2, unit_found or metric.unit, metric.unit)
+            if not ok:
+                return None
             rng = f"原文 {m.group('v1')}~{v2raw}"
-            return (upper, None, unit_found, False, cmp_sign, f"{cmp_sign} {rng}".strip() if cmp_sign else rng)
+            return (upper, None, unit_found, converted, cmp_sign, f"{cmp_sign} {rng}".strip() if cmp_sign else rng)
         return (None, f"{m.group('v1')}~{v2raw}", unit_found, False, cmp_sign, cond)
 
-    value_num, converted = _convert(v1, unit_found or metric.unit, metric.unit)
+    value_num, converted, ok = _convert(v1, unit_found or metric.unit, metric.unit)
+    if not ok:
+        return None
     if cmp_sign:
         cond = f"{cmp_sign} {cond}".strip() if cond else cmp_sign
     return (value_num, None, unit_found, converted, cmp_sign, cond)

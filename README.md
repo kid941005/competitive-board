@@ -28,9 +28,9 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.8.0**（2026-11-28）。本版在上一轮宽屏布局修正的基础上，用 **Liquid Glass 3.0** 重做全站玻璃质感：SVG 位移滤镜真折射、指针跟随高光、边缘色散与内外双层高光；深浅色自动适配，并保留 `backdrop-filter` 不可用时的半透明降级。
+> 当前版本 **v1.8.1**（2026-11-29）。本版是一次全项目对抗性审计后的修复：导入科学计数法与千分位、规格书单位换算、写锁超时、压缩炸弹、原文跳转阻塞写锁、种子数据原子性等问题已修；界面保持 **Liquid Glass 3.0**，并补了键盘可达性、主题跟随系统与表单 CSRF 降级。
 > 数据库仍是 **schema v9**，不新增迁移，页面路由与 `/api/v1` 接口无变化。
-> 变更明细见 [v1.8.0 发布说明](docs/releases/v1.8.0.md)。
+> 变更明细见 [v1.8.1 发布说明](docs/releases/v1.8.1.md)。
 
 ## 界面预览
 
@@ -62,7 +62,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.8.0
+  ghcr.io/kid941005/competitive-board:1.8.1
 ```
 
 镜像公开可拉，无需登录。首次启动的初始管理员密码在 `docker compose logs app`（或 `docker logs competitive-board`）里。
@@ -865,9 +865,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.1`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.1` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -910,30 +910,30 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.8.0
+  ghcr.io/kid941005/competitive-board:1.8.1
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.8.0 -t competitive-board:1.8.0 ./backend
+docker build --build-arg APP_VERSION=1.8.1 -t competitive-board:1.8.1 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.8.0
+  competitive-board:1.8.1
 ```
 
 ### 配置项在哪改
 
-**没有 `.env` 文件**。所有配置都以字面值写在 `docker-compose.yml` 里，改哪个值就改哪一行，然后 `docker compose up -d` 生效。
+**没有 `.env` 文件**。部署参数以字面值写在 `docker-compose.yml` 里，改哪个值就改哪一行，然后 `docker compose up -d` 生效。下表标 `*` 的运行期上限不在 compose 里，默认值在 `backend/app/config.py`，可用同名环境变量覆盖。
 
 刻意不用「环境变量 + 默认值兜底」那种写法（`${VAR:-default}` 配 `.env`）：那会让人以为改了 compose 就生效，实际被 `.env` 里的同名项悄悄覆盖 —— 这类问题排查起来很费时间。
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.8.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.8.1` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -944,15 +944,15 @@ docker run -d --name competitive-board \
 | `CIB_COOKIE_SECURE` | `0` | HTTPS 部署必须改 `1`，否则 Cookie 会明文传输 |
 | `CIB_MAX_COMPARE` | `8` | 单页最多对比型号数的初始默认 |
 | `CIB_DATASHEET_DAYS` | `30` | 未入库规格书的保留天数（运行期可在系统设置里改） |
-| `CIB_IMPORT_MAX_ROWS` | `2000` | 单次表格/JSON/规格书复核提交的最大行数，超出整批拒绝 |
-| `CIB_DATASHEET_MAX_PAGES` | `300` | PDF 解析最多页数，超出返回 413 |
-| `CIB_DATASHEET_MAX_CHARS` | `2000000` | PDF/纯文本累计提取字符上限，超出返回 413 |
-| `CIB_SHEET_MAX_CELLS` | `1000000` | Excel 单次解析最多单元格数，超出返回 400 |
-| `CIB_SHEET_MAX_UNCOMPRESSED_BYTES` | `104857600` | XLSX 解压后总大小上限（字节），超出返回 400 |
-| `CIB_IDEMPOTENCY_DAYS` | `30` | API 幂等记录保留天数，启动时清理过期记录 |
-| `CIB_FORWARDED_ALLOW_IPS` | 空 | 仅部署在可信反向代理后时设置代理地址；为空不信任 X-Forwarded-For |
+| `CIB_IMPORT_MAX_ROWS` `*` | `2000` | 单次表格/JSON/规格书复核提交的最大行数，超出整批拒绝 |
+| `CIB_DATASHEET_MAX_PAGES` `*` | `300` | PDF 解析最多页数，超出返回 413 |
+| `CIB_DATASHEET_MAX_CHARS` `*` | `2000000` | PDF/纯文本累计提取字符上限，超出返回 413 |
+| `CIB_SHEET_MAX_CELLS` `*` | `1000000` | Excel 单次解析最多单元格数，超出返回 400 |
+| `CIB_SHEET_MAX_UNCOMPRESSED_BYTES` `*` | `104857600` | XLSX 解压后总大小上限（字节），超出返回 400 |
+| `CIB_IDEMPOTENCY_DAYS` `*` | `30` | API 幂等记录保留天数，启动时清理过期记录 |
+| `CIB_FORWARDED_ALLOW_IPS` `*` | 空 | 仅部署在可信反向代理后时设置代理地址；为空不信任 X-Forwarded-For |
 | `DATABASE_URL` | 未设 | 不设即 SQLite。启用 PG 时由 `docker-compose.pg.yml` 叠加注入 |
-| `POSTGRES_PASSWORD` | `ciboard-change-me` | 仅 PG，在 `docker-compose.pg.yml` 里改；该文件有三处要一起改 |
+| `POSTGRES_PASSWORD` | `ciboard-change-me` | 仅 PG，在 `docker-compose.pg.yml` 里改；该文件有两处要一起改（`DATABASE_URL` 与 `POSTGRES_PASSWORD`） |
 
 `deploy/` 目录是「新闻动态流」的规划稿，**不参与看板部署**。那一份仍然用变量加自己的 `.env.example` —— 它要填一堆第三方服务凭据，不适合写死。
 
@@ -1012,7 +1012,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.0`（[发布说明](docs/releases/v1.8.0.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.1`（[发布说明](docs/releases/v1.8.1.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1022,14 +1022,14 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 cd backend
 pip install -r requirements-dev.txt   # 额外装 httpx，生产镜像不需要
 python tests/test_compare.py          # 20 项：对比逻辑与 CSV 导入
-python tests/test_datasheet.py        # 23 项：规格书识别（含单位跨界、别名边界、PDF 页数与文本解析上限）
+python tests/test_datasheet.py        # 25 项：规格书识别（含单位跨界、别名边界、PDF 页数与文本解析上限）
 python tests/test_datasheet_import.py # 13 项：规格书导入建档（新公司/新型号/三类拦截、解析失败/资源上限）
 python tests/test_import_export.py    # 22 项：宽表导入、液泵列映射、公司名括注归并、官方链接回填、温度范围往返、口径标注不被覆盖、报错封顶、损坏/超限文件拒绝、全量备份导出（含往返）
 python tests/test_product_edit.py     # 13 项：产品编辑、三类防护、公司列表口径
 python tests/test_api_v1.py           # 35 项：令牌鉴权、幂等、dry-run、ETag、批量回执、单位换算、来源网址、删除清理、公司括注归一
 python tests/test_news_push.py        #  8 项：Agent 推送（推送源、utm 去重、只读 403、非法 URL、dry-run、幂等重放、未知公司、guid 去重）
 python tests/test_news_company_sources.py # 2 项：按友商公司名生成检索源（面板、重复跳过、客户不生成、URL 编码）
-python tests/test_units.py            # 26 项：单位归一（同维度换算 / 跨维度拒绝 / Vp→Vpp / 口径歧义 / 温度上下限与「待补充（说明）」）
+python tests/test_units.py            # 28 项：单位归一（同维度换算 / 跨维度拒绝 / Vp→Vpp / 口径歧义 / 温度上下限与「待补充（说明）」）
 python tests/test_adoptions.py        # 16 项：客户采用关系（页面 + API、重复拒收、同名复用、自采拦截、ETag、括号内分隔符、审计）
 python tests/test_audit.py            # 13 项：日志记录、旧值/新值、删除快照、保留期
 python tests/test_labels.py           #  6 项：自家公司用公司名，不出现「本方 / 我方」
@@ -1054,12 +1054,14 @@ python tests/test_news_link.py        # 14 项：Google News 跳转页解析、�
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
 python tests/test_liquid_glass.py     #  4 项：玻璃层引入顺序、CSS 契约、静态资源可访问、glass.js 可访问
+python tests/test_news_fetch.py      #  2 项：抓取解压上限（gzip 炸弹拒绝 / 限内正常解码）
+python tests/test_audit_fixes.py     #  4 项：审计回归（导入 CSRF 降级、对比键盘可达、主题 auto、来源 URL 白名单）
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
 node tests/js/test_filter.js          #  8 项：关键词过滤纯逻辑（与后端同一套语义）
-# 或 pytest tests/
+# 注意：每个测试文件必须独立进程运行（共享 CIB_DATA_DIR，合并跑会互相污染）
 ```
 
-当前自动化测试共 **445 项**（后端 425 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
+当前自动化测试共 **455 项**（后端 435 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
 
 - **对比逻辑**：最优值方向与并列、单一值不给最优、`target`/文本指标不判定、缺失不计零、容差不误判、完整度、指标按大类裁剪、CSV 导入四类错误
 - **规格书识别**：脚注防护、单位换算、**L/min 与 µL/min 必须换算而不是原样落库**、**紧贴数值的是别的单位时宁可不取**、**短英文别名不命中单词内部（kp ⊄ kPa）**、区间取上限（确认写入时温度会补出下限）、修饰语降权、别名不重复计数、多页页码
@@ -1152,7 +1154,8 @@ backend/
 │                         test_datadir / test_empty_startup / test_user_profile
 │                         test_mcp_server（测 mcp/ 那一层，走真实 stdio + 假 API）
 │                         test_entity_meta / test_ui_contract / test_news / test_news_clip
-│                         test_news_link / test_news_push / test_news_company_sources
+│                         test_news_fetch / test_audit_fixes / test_theme / test_logging
+│                         test_liquid_glass / test_news_push / test_news_company_sources
 │                         js/test_datasheet_ui.js（Node + 最小 DOM 桩，无需浏览器）
 ├── tools/                make_sample_datasheet.py（生成合成规格书，用于验证识别链路）
 ├── requirements.txt

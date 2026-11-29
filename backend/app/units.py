@@ -26,6 +26,8 @@ import math
 import re
 from dataclasses import dataclass
 
+from .numeric import parse_number
+
 # ── 维度与因子 ─────────────────────────────────────────────────────────────
 # 单位写法（小写）→ (维度, 换算到该维度基准单位的因子)
 # 因子表的基准：流量 L/min、压力 kPa、电压 Vpp、功率 mW、频率 kHz、长度 mm、
@@ -166,8 +168,8 @@ _CN_DIM = {
 #   · 直流：Vdc —— 乘 2 变成「峰峰值」没有物理意义，原样保留
 
 _VOLT_RE = re.compile(
-    r"(?P<sign>[±+\-])?\s*(?P<v1>\d+(?:[.,]\d+)?)\s*"
-    r"(?:[~～\-–—至]\s*(?P<v2>\d+(?:[.,]\d+)?))?\s*"
+    r"(?P<sign>[±+\-])?\s*(?P<v1>\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?)\s*"
+    r"(?:[~～\-–—至]\s*(?P<v2>\d+(?:[.,]\d+)?(?:[eE][-+]?\d+)?))?\s*"
     r"(?P<unit>vpp|vp-p|vp\b|vdc|dc|vrms|rms|v|mvpp|vp|mv)?",
     re.IGNORECASE,
 )
@@ -206,8 +208,10 @@ def normalize_voltage_text(raw: str) -> VoltageText:
 
     unit = (m.group("unit") or "").strip().lower()
     sign = m.group("sign") or ""
-    v1 = float(m.group("v1").replace(",", "."))
-    v2 = float(m.group("v2").replace(",", ".")) if m.group("v2") else None
+    v1 = parse_number(m.group("v1"))
+    v2 = parse_number(m.group("v2")) if m.group("v2") else None
+    if v1 is None or (m.group("v2") and v2 is None):
+        return VoltageText(text=text, needs_review=True, note="电压数值认不出来，请人工确认")
 
     # 直流：原文写 Vdc，或文本里出现 Vdc/DC 字样 —— 乘 2 没有意义，只补口径后缀
     if unit in ("vdc", "dc") or (not unit and _DC_HINT.search(text)):

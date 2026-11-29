@@ -19,7 +19,6 @@ data-n-a-sg（签名）与 data-n-a-ts（时间戳），再 POST
 """
 from __future__ import annotations
 
-import gzip
 import json
 import logging
 import re
@@ -28,12 +27,12 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from sqlalchemy import func
 from sqlmodel import Session, select
 
 from . import settings_store
 from .db import IS_SQLITE, WRITE_LOCK, engine
 from .models import NewsItem
+from .news_fetch import decompress_body
 
 log = logging.getLogger("cib.news_link")
 
@@ -111,9 +110,11 @@ def _open(
         else:
             response_ctx = urllib.request.urlopen(request, timeout=timeout)
         with response_ctx as response:
-            body = response.read(PAGE_MAX_BYTES)
-            if (response.headers.get("Content-Encoding") or "").lower() == "gzip":
-                body = gzip.decompress(body)
+            # 多读一个字节判断超限；解压同样有上限，别让一个压缩页把内存吃光
+            body = response.read(PAGE_MAX_BYTES + 1)
+            if len(body) > PAGE_MAX_BYTES:
+                raise LinkError("文章页超过 3 MB，已跳过")
+            body = decompress_body(body, response.headers.get("Content-Encoding"))
             return body.decode("utf-8", "ignore")
     except Exception as exc:
         raise LinkError(f"请求失败：{exc}") from exc
@@ -158,6 +159,11 @@ def resolve_google_news(
     if not match:
         raise LinkError("Google 没有返回原文地址")
     target = match.group(1)
+    parts = urllib.parse.urlsplit(target)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise LinkError("Google 返回的地址不是 http(s) 链接")
+    if len(target) > 1000:  # news_items.real_url 的列宽
+        raise LinkError("Google 返回的原文地址过长")
     if is_google_news(target):
         raise LinkError("Google 返回的仍是跳转页")
     return target
@@ -199,25 +205,27 @@ def resolve_item(
 
 # ── 后台补解析 ──────────────────────────────────────────────────────────────
 def pending(session: Session, limit: int) -> list[tuple[int, str]]:
-    """取最多 limit 条还没解析的 Google 链接，新的优先（用户最可能点的是最新的）。"""
+    """取最多 limit 条还没解析的 Google 链接，新的优先（用户最可能点的是最新的）。
+
+    判定必须与 is_google_news 一致：LIKE '%news.google.com%' 会把查询参数里
+    带这个串的普通链接也算进来，导致后台反复尝试解析注定失败的非 Google 链接。
+    """
     rows = session.exec(
         select(NewsItem.id, NewsItem.url)
-        .where(NewsItem.real_url.is_(None), NewsItem.url.like("%news.google.com%"))
+        .where(NewsItem.real_url.is_(None))
         .order_by(NewsItem.published_at.desc())
-        .limit(limit)
+        .limit(limit * 5)
     ).all()
-    return [(int(item_id), url) for item_id, url in rows if item_id and url]
+    out = [(int(item_id), url) for item_id, url in rows if item_id and is_google_news(url)]
+    return out[:limit]
 
 
 def pending_count() -> int:
     with Session(engine) as session:
-        return int(
-            session.exec(
-                select(func.count())
-                .select_from(NewsItem)
-                .where(NewsItem.real_url.is_(None), NewsItem.url.like("%news.google.com%"))
-            ).one()
-        )
+        rows = session.exec(
+            select(NewsItem.url).where(NewsItem.real_url.is_(None))
+        ).all()
+    return sum(1 for url in rows if is_google_news(url))
 
 
 def backfill(limit: int = BACKFILL_BATCH, *, workers: int = BACKFILL_WORKERS) -> int:
@@ -236,7 +244,7 @@ def backfill(limit: int = BACKFILL_BATCH, *, workers: int = BACKFILL_WORKERS) ->
         item_id, url = pair
         try:
             return item_id, resolve_google_news(url, proxy=proxy)
-        except LinkError:
+        except Exception:  # 单条解析失败不能拖垮整批
             return item_id, None
 
     done = 0
@@ -245,8 +253,9 @@ def backfill(limit: int = BACKFILL_BATCH, *, workers: int = BACKFILL_WORKERS) ->
         for item_id, real in pool.map(_one, todo):
             if not real:
                 continue
-            if IS_SQLITE:
-                WRITE_LOCK.acquire()
+            acquired = IS_SQLITE and WRITE_LOCK.acquire(timeout=30)
+            if IS_SQLITE and not acquired:
+                continue
             try:
                 with Session(engine) as session:
                     item = session.get(NewsItem, item_id)
@@ -257,7 +266,7 @@ def backfill(limit: int = BACKFILL_BATCH, *, workers: int = BACKFILL_WORKERS) ->
                     session.commit()
                     done += 1
             finally:
-                if IS_SQLITE:
+                if acquired:
                     WRITE_LOCK.release()
     return done
 
@@ -296,5 +305,10 @@ def backfill_async() -> bool:
         finally:
             _BACKFILL_GUARD.release()
 
-    threading.Thread(target=_run, name="news-link", daemon=True).start()
+    try:
+        threading.Thread(target=_run, name="news-link", daemon=True).start()
+    except Exception:
+        # 线程没起来时闸门必须还回去，否则后续 backfill 永久静默失效
+        _BACKFILL_GUARD.release()
+        raise
     return True

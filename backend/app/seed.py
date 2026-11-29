@@ -251,7 +251,8 @@ def _clear(session: Session) -> None:
     """
     for model in (Adoption, ProductSpec, Product, SpecSource, SpecMetric, Entity):
         session.execute(delete(model))
-    session.commit()
+    # 不在这里 commit：清空与重建必须在同一个事务里，失败才不会留下半套数据。
+    session.flush()
 
 
 def seed(force: bool = False, metrics_only: bool = False) -> dict[str, int]:
@@ -287,11 +288,12 @@ def seed(force: bool = False, metrics_only: bool = False) -> dict[str, int]:
             metric_by_key[key] = m
             counts["metrics"] += 1
 
-        session.commit()
+        session.flush()
         for obj in metric_by_key.values():
             session.refresh(obj)
 
         if metrics_only:
+            session.commit()
             return counts
 
         # 实体
@@ -302,11 +304,12 @@ def seed(force: bool = False, metrics_only: bool = False) -> dict[str, int]:
             entity_by_key[key] = e
             counts["entities"] += 1
 
-        session.commit()
+        session.flush()
         for obj in entity_by_key.values():
             session.refresh(obj)
 
         # 产品 + 来源 + 参数
+        source_by_key: dict[str, SpecSource] = {}
         for ekey, model, name, cat, src_key, conf, verified in PRODUCTS:
             product = Product(
                 entity_id=entity_by_key[ekey].id,  # type: ignore[arg-type]
@@ -315,18 +318,21 @@ def seed(force: bool = False, metrics_only: bool = False) -> dict[str, int]:
                 status="active",
             )
             session.add(product)
-            session.commit()
+            session.flush()
             session.refresh(product)
             counts["products"] += 1
 
-            meta = SOURCES[src_key]
-            src = SpecSource(
-                kind=meta["kind"], url=meta.get("url"), title=meta.get("title"),
-                captured_at=datetime.now(timezone.utc), note=meta.get("note"),
-            )
-            session.add(src)
-            session.commit()
-            session.refresh(src)
+            src = source_by_key.get(src_key)
+            if src is None:
+                meta = SOURCES[src_key]
+                src = SpecSource(
+                    kind=meta["kind"], url=meta.get("url"), title=meta.get("title"),
+                    captured_at=datetime.now(timezone.utc), note=meta.get("note"),
+                )
+                session.add(src)
+                session.flush()
+                session.refresh(src)
+                source_by_key[src_key] = src
 
             conds = CONDITIONS.get(model, {})
             for key, value in SPECS.get(model, {}).items():

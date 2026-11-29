@@ -9,7 +9,7 @@ import threading
 from collections.abc import Iterator
 from pathlib import Path
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -175,11 +175,13 @@ WRITE_LOCK = threading.Lock()
 def get_session(request: Request) -> Iterator[Session]:
     """只对 SQLite 的写请求串行化；PostgreSQL 不需要也不会被拖慢。
 
-    等待带 30 秒上限：锁再拥挤也不该让请求无限期挂着。真拿不到就照常执行，
-    由 SQLite 自己的 busy_timeout 兜底 —— 这里的写事务都很短，正常不会走到那条路。
+    等待带 30 秒上限：锁再拥挤也不该让请求无限期挂着。真拿不到就回 503，
+    让用户稍后重试 —— 无锁继续写会撞上 SQLITE_BUSY_SNAPSHOT，变成更难解释的 500。
     """
     write = IS_SQLITE and request.method not in ("GET", "HEAD", "OPTIONS")
     acquired = WRITE_LOCK.acquire(timeout=30) if write else False
+    if write and not acquired:
+        raise HTTPException(status_code=503, detail="系统繁忙：写入排队超时，请稍后重试")
     try:
         with Session(engine) as session:
             yield session

@@ -105,7 +105,7 @@
             <td class="ctx">
               {% if r.source %}
                 <span class="src-kind">{{ r.source.kind }}</span>
-                {% if r.source.url and (r.source.url.startswith('http') or r.source.url.startswith('/')) %}
+                {% if r.source.url and (r.source.url.startswith('https://') or r.source.url.startswith('http://') or (r.source.url.startswith('/') and not r.source.url.startswith('//'))) %}
                   <a href="{{ r.source.url }}" target="_blank" rel="noopener noreferrer"
                      title="{{ r.source.title or '' }}">{{ r.source.url | replace('https://', '') | replace('http://', '') | truncate(46, true, '…') }}</a>
                 {% else %}

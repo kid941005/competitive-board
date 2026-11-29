@@ -15,10 +15,10 @@
     (function () {
       try {
         var pref = localStorage.getItem("cib-theme") || "auto";
-        var dark = pref === "dark" || (pref === "auto" && window.matchMedia &&
-          window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (pref !== "dark" && pref !== "light") pref = "auto";
         var el = document.documentElement;
-        el.setAttribute("data-theme", dark ? "dark" : "light");
+        // auto 交给 CSS 的 prefers-color-scheme 媒体查询：无 JS 也能跟随系统
+        el.setAttribute("data-theme", pref);
         el.setAttribute("data-theme-pref", pref);
       } catch (e) {
         document.documentElement.setAttribute("data-theme", "light");

@@ -337,6 +337,7 @@
       fd.append("category", categorySel.value);
       fd.append("model", String(modelInput.value).trim());
 
+      analyzeBtn.disabled = true;
       analyzeBtn.setAttribute("aria-disabled", "true");
       uploadMsg.className = "ds-msg";
       uploadMsg.textContent = "正在解析文档并匹配指标…";
@@ -353,6 +354,7 @@
           uploadMsg.textContent = "识别失败：" + err.message;
         })
         .finally(function () {
+          if (analyzeBtn) analyzeBtn.disabled = false;
           updateStatus();
         });
     });

@@ -367,8 +367,12 @@ class Cell:
     error: str | None = None
 
 
+# 科学计数法的指数部分（2.5e-05 里的 e-05）。它不是单位，找单位前先剥掉。
+_RE_SCI_EXP = re.compile(r"(?<=\d)[eE][-+]?\d+")
+
+
 def _unit_token(text: str) -> str:
-    m = _RE_UNIT_TAIL.search(text)
+    m = _RE_UNIT_TAIL.search(_RE_SCI_EXP.sub("", text))
     return (m.group(0) if m else "").strip()
 
 

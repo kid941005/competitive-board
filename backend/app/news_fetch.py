@@ -17,7 +17,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import urllib.error
 import urllib.request
@@ -34,6 +33,8 @@ from .sanitize import safe_url
 USER_AGENT = "CompetitiveBoard/1.1 (+https://github.com/kid941005/competitive-board)"
 DEFAULT_TIMEOUT = 10.0
 MAX_BYTES = 4 * 1024 * 1024
+# 压缩包可以很小、解开却极大（gzip 炸弹）。解压时也必须设上限，否则一次抓取就能吃光内存。
+MAX_UNCOMPRESSED_BYTES = MAX_BYTES * 4
 MAX_ITEMS = 200
 TITLE_LIMIT = 300
 SUMMARY_LIMIT = 400
@@ -109,7 +110,7 @@ def fetch_feed(
                 raise FeedError(f"响应超过 {max_bytes // (1024 * 1024)} MB，已跳过")
             return FetchResult(
                 status=getattr(response, "status", 200),
-                body=_decompress(body, response.headers.get("Content-Encoding")),
+                body=decompress_body(body, response.headers.get("Content-Encoding")),
                 etag=response.headers.get("ETag"),
                 last_modified=response.headers.get("Last-Modified"),
             )
@@ -123,16 +124,34 @@ def fetch_feed(
         raise FeedError(f"抓取失败：{exc}") from exc
 
 
-def _decompress(body: bytes, encoding: str | None) -> bytes:
+def decompress_body(body: bytes, encoding: str | None) -> bytes:
+    """按 Content-Encoding 解压，并给解压后的体积设上限（防 gzip 炸弹）。
+
+    news_link 解析 Google 文章页时也复用这里，保证两条网络通道口径一致。
+    """
     name = (encoding or "").lower()
+    if "gzip" not in name and "deflate" not in name:
+        return body
     try:
-        if "gzip" in name:
-            return gzip.decompress(body)
-        if "deflate" in name:
-            return zlib.decompress(body)
+        decoder = (
+            zlib.decompressobj(16 + zlib.MAX_WBITS)
+            if "gzip" in name
+            else zlib.decompressobj()
+        )
+        out = decoder.decompress(body, MAX_UNCOMPRESSED_BYTES + 1)
+        # unconsumed_tail 非空说明还有输入没解，已经到上限了
+        if len(out) > MAX_UNCOMPRESSED_BYTES or decoder.unconsumed_tail:
+            raise FeedError(
+                f"解压后超过 {MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB，已跳过"
+            )
+        out += decoder.flush()
     except (OSError, zlib.error) as exc:
         raise FeedError("响应解压失败") from exc
-    return body
+    if len(out) > MAX_UNCOMPRESSED_BYTES:
+        raise FeedError(
+            f"解压后超过 {MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB，已跳过"
+        )
+    return out
 
 
 # ── 解析 ────────────────────────────────────────────────────────────────────

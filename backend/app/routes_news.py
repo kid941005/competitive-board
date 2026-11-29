@@ -13,6 +13,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from . import audit, auth, news, news_clip, news_link, news_sources, settings_store
@@ -114,13 +115,19 @@ def news_item_go(
         return _redirect("/news", "这条消息已不存在", "err")
     if item.real_url:
         return RedirectResponse(safe_url(item.real_url) or "/news", status_code=302)
+    fallback = item.url or ""
     try:
-        with news._write_lock():
-            target = news_link.resolve_item(session, item)
-            if item.real_url:
+        # 网络解析放在写锁之外：viewer 点一次原文不该把全站写入堵十几秒
+        target = news_link.resolve_item(session, item)
+    except Exception as exc:
+        news.log.exception("原文解析失败：%s", exc, extra={"event": "news_link_error"})
+        session.rollback()
+        target = fallback
+    else:
+        if item.real_url:
+            with news._write_lock():
+                session.add(item)
                 session.commit()
-    except Exception:
-        target = item.url or ""
     return RedirectResponse(safe_url(target) or "/news", status_code=302)
 
 
@@ -582,7 +589,12 @@ def refresh_one(
     if source is None:
         return _redirect("/admin/news", "消息源不存在", "err")
     result = news.refresh_source(session, source)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:
+        # 定时任务与本请求同时抓到同一条：唯一索引会挡住，回滚并提示重试即可
+        session.rollback()
+        return _redirect("/admin/news", f"「{source.name}」与后台抓取撞车，请稍后重试", "err")
     if result["status"] == "error":
         return _redirect("/admin/news", f"「{source.name}」抓取失败：{result['error']}", "err")
     if result["status"] == "empty":

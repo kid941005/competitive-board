@@ -318,6 +318,29 @@ def test_parse_range_reads_both_ends():
     assert range_pair.lower_metric_key("flow_air") is None
 
 
+def test_scientific_notation_cell_is_imported():
+    """2.5e-05 是 openpyxl 对极小浮点的写法，不能被当成「单位 e」整格拒收。"""
+    s = _session()
+    try:
+        rep = import_csv(s, _csv(**{"产品型号": "SCI-1", "流量L/min": "2.5e-05"}))
+        s.commit()
+        assert rep.errors == [], rep.errors
+        spec = _spec("SCI-1", "flow_air")
+        assert spec is not None
+        assert abs((spec.value_num or 0) - 0.025) < 1e-12, spec.value_num
+    finally:
+        _close(s)
+
+
+def test_thousands_separator_is_not_decimal_point():
+    """1,420 是 1420，不是 1.42；电压文本归一也必须走同一个数字解析口径。"""
+    from app.numeric import parse_number
+
+    assert parse_number("1,420") == 1420.0
+    r = units.normalize_voltage_text("1,420Vp")
+    assert r.text == "2840 Vpp", r.text
+
+
 # ── 运行器 ─────────────────────────────────────────────────────────────────
 def main() -> int:
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]

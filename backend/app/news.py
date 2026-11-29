@@ -25,6 +25,7 @@ from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from sqlalchemy import func, or_
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from . import news_link, settings_store
@@ -285,10 +286,15 @@ def refresh_all(session: Session, *, fetch: Fetcher = fetch_feed) -> dict[str, i
             if source is None:
                 continue
             added = _apply_entries(session, source, result, entries, utcnow())
-            session.commit()
+            try:
+                session.commit()
+            except IntegrityError:
+                # PG 下 _write_lock 是 no-op，定时任务与单源刷新可能同时插入同一条；
+                # 回滚这一轮，别让整个 refresh_all 因一条重复记录中断。
+                session.rollback()
+                stats["failed"] += 1
+                continue
         stats["added"] += added
-        if source.last_status == "error":
-            stats["failed"] += 1
     return stats
 
 
@@ -328,7 +334,11 @@ def refresh_background() -> bool:
         finally:
             _REFRESH_GUARD.release()
 
-    threading.Thread(target=_run, name="news-refresh", daemon=True).start()
+    try:
+        threading.Thread(target=_run, name="news-refresh", daemon=True).start()
+    except Exception:
+        _REFRESH_GUARD.release()
+        raise
     return True
 
 

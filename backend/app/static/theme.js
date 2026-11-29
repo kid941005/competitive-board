@@ -23,15 +23,11 @@
     }
   }
 
-  function resolve(pref) {
-    if (pref === "dark") return "dark";
-    if (pref === "light") return "light";
-    return mq && mq.matches ? "dark" : "light";
-  }
-
   function apply(pref) {
+    // auto 不解析成具体明暗：CSS 的 prefers-color-scheme 媒体查询负责跟随系统，
+    // 这样无 JS 或系统主题变化时也能立即生效（JS 只负责记忆用户选择）。
     var el = document.documentElement;
-    el.setAttribute("data-theme", resolve(pref));
+    el.setAttribute("data-theme", pref);
     el.setAttribute("data-theme-pref", pref);
   }
 
