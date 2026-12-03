@@ -82,6 +82,27 @@ def test_glass_css_contains_tokens_and_component_overrides():
     assert len(text) > 4000, "液态玻璃层不应是空壳"
 
 
+def test_wide_nav_stays_single_line_without_absolute_placeholder():
+    """宽屏导航必须单行，不能再用绝对定位/固定占位宽度换行。
+
+    回归：@media(min-width:1200px) 只改 flex 值却保留 flex-wrap:wrap，
+    1280/1366 时「变更日志/系统设置」会掉到第二行；1600 档用
+    position:absolute + brand max-width:calc(50% - 540px) 遮住问题。
+    """
+    css = Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css"
+    text = css.read_text(encoding="utf-8")
+    start = text.index("@media (min-width: 1200px) {")
+    mid = text.index("@media (min-width: 1600px) {", start)
+    end = text.index("@media (prefers-reduced-motion", mid)
+    block1200 = text[start:mid]
+    block1600 = text[mid:end]
+    assert "flex-wrap: nowrap" in block1200, ">=1200px 导航必须禁止折行"
+    assert "flex: 1 1 auto" in block1200, ">=1200px 导航应占满品牌与用户区之间的空间"
+    assert "position: absolute" not in block1600, "超宽屏导航不应再用绝对定位占位"
+    assert "calc(50% - 540px)" not in block1600, "品牌区不应保留固定占位宽度"
+    assert "padding-left: 10px" in block1600, ">=1600px 应恢复较宽松的菜单内边距"
+
+
 def test_glass_css_is_served():
     c = _boot()
     r = c.get("/static/liquid-glass.css")
@@ -103,6 +124,7 @@ if __name__ == "__main__":
     for fn in (
         test_glass_layer_is_linked_after_app_css,
         test_glass_css_contains_tokens_and_component_overrides,
+        test_wide_nav_stays_single_line_without_absolute_placeholder,
         test_glass_css_is_served,
         test_glass_script_is_served,
     ):

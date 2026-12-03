@@ -490,8 +490,13 @@ body {
     padding-right: clamp(28px, 4vw, 88px);
   }
   .topbar { padding-left: 18px; padding-right: 18px; }
-  .mainnav { flex: 0 1 auto; gap: 4px; }
-  .mainnav a { padding-left: 15px; padding-right: 15px; }
+  /* 宽屏（>=1200px）菜单固定单行：压缩左右内边距与间隔，让 10 项在
+     品牌与用户区之间一次排完，不再折成第二行。 */
+  .mainnav {
+    flex: 1 1 auto; min-width: 0; gap: 2px;
+    flex-wrap: nowrap; justify-content: center;
+  }
+  .mainnav a { padding-left: 6px; padding-right: 6px; }
 
   /* 宽屏下管理表单横向铺满，避免所有控件都挤在左边 */
   .userform { align-items: flex-end; gap: 16px 18px; }
@@ -528,19 +533,13 @@ body {
 }
 
 @media (min-width: 1600px) {
-  /* 导航绝对居中，位置只由顶栏宽度决定，不随页面标题宽度漂移 */
-  .topbar { position: relative; }
-  .brand { max-width: calc(50% - 540px); min-width: 0; overflow: hidden; }
+  /* 超宽屏不再用绝对定位占位居中：导航留在正常 flex 流里，
+     仍保持单行，靠 flex:1 自动居中。品牌允许收缩，避免挤压菜单。 */
+  .brand { flex: 0 1 auto; min-width: 0; overflow: hidden; }
   .brand > div { min-width: 0; }
   .brand h1, .brand p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mainnav {
-    position: absolute; left: 50%; transform: translateX(-50%);
-    margin: 0; gap: 4px;
-    width: max-content;
-    max-width: calc(100% - 36px);
-    flex-wrap: nowrap;
-  }
-  .mainnav a { padding-left: 14px; padding-right: 14px; }
+  .mainnav { gap: 4px; }
+  .mainnav a { padding-left: 10px; padding-right: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
