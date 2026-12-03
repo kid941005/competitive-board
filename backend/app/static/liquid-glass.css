@@ -535,9 +535,12 @@ body {
   .brand h1, .brand p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mainnav {
     position: absolute; left: 50%; transform: translateX(-50%);
-    margin: 0; gap: 8px;
+    margin: 0; gap: 4px;
+    width: max-content;
+    max-width: calc(100% - 36px);
+    flex-wrap: nowrap;
   }
-  .mainnav a { padding-left: 22px; padding-right: 22px; }
+  .mainnav a { padding-left: 14px; padding-right: 14px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

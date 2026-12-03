@@ -55,7 +55,6 @@ def news_page(
             auth_session,
             sset,
             page_title="市场消息",
-            page_sub="友商动态与品类新闻 · 按发布时间倒序",
             active="news",
             groups=groups,
             last_day=groups[-1]["day"] if groups else "",

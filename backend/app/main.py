@@ -118,7 +118,7 @@ async def lifespan(_app: FastAPI):
         await news.stop_scheduler(scheduler)
 
 
-app = FastAPI(title="竞品情报看板", version="1.8.2", lifespan=lifespan)
+app = FastAPI(title="竞品情报看板", version="1.8.3", lifespan=lifespan)
 # 请求 ID + 结构化访问日志（必须在路由与异常处理器之前安装）
 logging_setup.install(app)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
