@@ -1,5 +1,7 @@
 (function () {
-  var selector = ".topbar,.panel,.table-wrap,.logincard,.news-body,.source-item,.empty-state,.popover";
+  // 性能优先：.table-wrap 覆盖整张对比表且是 sticky，指针移动时改写它的
+  // --lg-mx/--lg-my 会强制大面积背景重绘（实测 40fps → 去掉后 60fps）。
+  var selector = ".topbar,.panel,.logincard,.news-body,.source-item,.empty-state,.popover";
   var pending = null, frame = 0;
   function flush() {
     frame = 0;

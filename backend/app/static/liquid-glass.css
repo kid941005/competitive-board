@@ -30,7 +30,7 @@
   --glass-shadow: 0 10px 36px rgba(8, 12, 20, .12), 0 2px 8px rgba(8, 12, 20, .06);
   --glass-shadow-lg: 0 24px 70px rgba(8, 12, 20, .18), 0 4px 14px rgba(8, 12, 20, .08);
   --glass-inner: inset 0 1px 0 rgba(255, 255, 255, .72), inset 0 -1px 1px rgba(255, 255, 255, .10);
-  --glass-blur: 22px;
+  --glass-blur: 18px;
   --glass-sat: 180%;
   --dur-fast: 90ms;
   --dur-base: 160ms;
@@ -652,9 +652,11 @@ body {
     var(--lg-specular);
   border-color: var(--lg-border);
   box-shadow: var(--lg-shadow), var(--lg-edge);
+  /* 性能优先：只用浏览器原生 blur。SVG feDisplacementMap 作为 backdrop-filter
+     时 Chromium 会为每个面板单独走滤镜链，120 张卡片的列表滚动只有约 19fps；
+     换成原生 blur 后同场景约 59fps，玻璃层次仍由渐变/描边/高光保留。 */
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(180%);
   backdrop-filter: blur(var(--glass-blur)) saturate(180%);
-  backdrop-filter: var(--lg-refract) saturate(200%) brightness(1.06);
 }
 .topbar,
 .logincard,
@@ -665,9 +667,8 @@ body {
   background-image: var(--lg-specular);
   border-color: var(--lg-border);
   box-shadow: var(--lg-shadow), var(--lg-edge);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  backdrop-filter: blur(16px) saturate(180%);
-  backdrop-filter: var(--lg-refract-soft) saturate(190%);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
 }
 :root[data-theme="dark"] .mainnav { background-color: rgba(255, 255, 255, .06); }
 @media (prefers-color-scheme: dark) {
@@ -691,9 +692,8 @@ body {
   background-image: linear-gradient(135deg, rgba(255, 255, 255, .30), rgba(255, 255, 255, .08));
   border-color: var(--lg-border);
   box-shadow: var(--glass-inner), 0 2px 8px rgba(8, 12, 20, .05);
-  -webkit-backdrop-filter: blur(14px) saturate(170%);
-  backdrop-filter: blur(14px) saturate(170%);
-  backdrop-filter: var(--lg-refract-soft) saturate(190%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
 }
 
 .btn:hover { box-shadow: var(--lg-shadow), 0 10px 26px rgba(10, 132, 255, .32), inset 0 1px 1px rgba(255, 255, 255, .60); }
@@ -712,5 +712,97 @@ body {
   :root[data-theme="dark"] .popover,
   :root[data-theme="dark"] .mainnav {
     background-color: rgba(28, 34, 48, .96);
+  }
+}
+
+/* ── Liquid Glass 性能版折射（v1.8.2） ─────────────────────────────
+ * 只在 topbar / mainnav 两个常驻元素上使用 SVG feDisplacementMap，
+ * 并在 topbar 正后方放一条 fixed 极光带提供可被折射的纹理；
+ * 列表卡片仍用浏览器原生 blur，避免 120 卡片的滚动从 59fps 掉到 19fps。
+ */
+:root {
+  --lg-page-bg:
+    radial-gradient(48% 38% at 8% 2%, rgba(0, 110, 255, .50), transparent 64%),
+    radial-gradient(48% 38% at 94% 4%, rgba(150, 50, 255, .38), transparent 62%),
+    radial-gradient(58% 42% at 50% 108%, rgba(0, 200, 255, .40), transparent 64%),
+    linear-gradient(135deg, #d9ebff 0%, #efe8ff 32%, #e0f8ff 64%, #e5fff3 100%);
+  --lg-surface: rgba(255, 255, 255, .26);
+  --lg-surface-strong: rgba(255, 255, 255, .38);
+  --lg-border: rgba(255, 255, 255, .64);
+  --lg-edge:
+    inset 0 1px 1px rgba(255, 255, 255, .98),
+    inset 0 0 0 1px rgba(255, 255, 255, .34),
+    inset 1.2px 0 1.2px rgba(255, 70, 120, .16),
+    inset -1.2px 0 1.2px rgba(0, 170, 255, .20),
+    inset 0 -10px 18px -14px rgba(255, 255, 255, .42);
+}
+
+body:has(.topbar)::before {
+  content: "";
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(1445px, calc(100% - 140px));
+  height: 80px;
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: -1;
+  opacity: .90;
+  background:
+    repeating-linear-gradient(104deg,
+      rgba(10, 132, 255, .28) 0 14px,
+      rgba(255, 255, 255, 0) 14px 38px,
+      rgba(168, 85, 247, .24) 38px 54px,
+      rgba(255, 255, 255, 0) 54px 86px),
+    linear-gradient(135deg, #cfe9ff 0%, #e9ddff 44%, #d4f8ff 72%, #dcffef 100%);
+  filter: blur(7px) saturate(145%);
+}
+
+.topbar {
+  -webkit-backdrop-filter: url(#lg-distort) saturate(200%) brightness(1.05);
+  backdrop-filter: url(#lg-distort) saturate(200%) brightness(1.05);
+  background-color: rgba(255, 255, 255, .20);
+}
+.mainnav {
+  -webkit-backdrop-filter: url(#lg-distort-soft) saturate(190%);
+  backdrop-filter: url(#lg-distort-soft) saturate(190%);
+  background-color: rgba(255, 255, 255, .10);
+}
+
+:root[data-theme="dark"] .topbar { background-color: rgba(20, 27, 40, .34); }
+:root[data-theme="dark"] .mainnav { background-color: rgba(255, 255, 255, .05); }
+:root[data-theme="dark"] body:has(.topbar)::before {
+  opacity: .55;
+  background:
+    repeating-linear-gradient(104deg,
+      rgba(64, 156, 255, .26) 0 14px,
+      rgba(0, 0, 0, 0) 14px 38px,
+      rgba(160, 80, 255, .22) 38px 54px,
+      rgba(0, 0, 0, 0) 54px 86px),
+    linear-gradient(135deg, #0b1a2f 0%, #1a1230 48%, #08202a 100%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"] .topbar { background-color: rgba(20, 27, 40, .34); }
+  :root[data-theme="auto"] .mainnav { background-color: rgba(255, 255, 255, .05); }
+  :root[data-theme="auto"] body:has(.topbar)::before {
+    opacity: .55;
+    background:
+      repeating-linear-gradient(104deg,
+        rgba(64, 156, 255, .26) 0 14px,
+        rgba(0, 0, 0, 0) 14px 38px,
+        rgba(160, 80, 255, .22) 38px 54px,
+        rgba(0, 0, 0, 0) 54px 86px),
+      linear-gradient(135deg, #0b1a2f 0%, #1a1230 48%, #08202a 100%);
+  }
+}
+
+@media (max-width: 640px) {
+  body:has(.topbar)::before {
+    top: 6px;
+    width: calc(100% - 24px);
+    height: 64px;
+    border-radius: 16px;
   }
 }

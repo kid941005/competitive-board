@@ -70,7 +70,11 @@ def test_glass_css_contains_tokens_and_component_overrides():
         ".table-wrap.compare-table { min-height: min(calc(100vh - 130px), 760px); }",
         "--lg-refract: url(#lg-distort)",
         "url(#lg-distort-soft)",
-        "backdrop-filter: var(--lg-refract)",
+        "backdrop-filter: blur(var(--glass-blur)) saturate(180%)",
+        "body:has(.topbar)::before",
+        "backdrop-filter: url(#lg-distort) saturate(200%) brightness(1.05)",
+        "backdrop-filter: url(#lg-distort-soft) saturate(190%)",
+        "repeating-linear-gradient(104deg",
         "radial-gradient(260px circle at var(--lg-mx, 16%)",
         ".lg-defs",
     ):
