@@ -47,7 +47,6 @@ def compare_page(
                 auth_session,
                 sset,
                 page_title="竞品参数对比",
-                page_sub="暂无产品数据",
                 active="compare",
                 counts={"metrics": len(metrics)},
             ),
@@ -75,10 +74,6 @@ def compare_page(
             only=only,
             cat=cat,
         )
-    )
-    cats_txt = " / ".join(category_label(c) for c in data["chosen_cats"]) or "全部大类"
-    data["page_sub"] = (
-        f"{cats_txt} · {len(data['products'])} 个型号 · {len(data['rows'])} 项指标"
     )
     return templates.TemplateResponse(request=request, name="compare.html", context=data)
 

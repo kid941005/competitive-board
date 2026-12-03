@@ -192,7 +192,6 @@ def news_clip_page(
             auth_session,
             sset,
             page_title="手工补录",
-            page_sub="贴网页链接（含公众号文章）→ 抓标题、摘要、发布时间入库",
             active="news",
             **_clip_context(
                 session, urls_text="", entity_id="", report=None, msg=None, msg_kind="ok"
@@ -243,7 +242,6 @@ def news_clip_submit(
             auth_session,
             sset,
             page_title="手工补录",
-            page_sub="贴网页链接（含公众号文章）→ 抓标题、摘要、发布时间入库",
             active="news",
             **_clip_context(
                 session,
@@ -294,7 +292,6 @@ def admin_news_page(
             auth_session,
             sset,
             page_title="消息源管理",
-            page_sub="RSS / Atom 源，抓取结果与错误都在这里",
             active="admin_news",
             sources=sources,
             counts=counts,

@@ -55,7 +55,6 @@ def admin_users_page(
             auth_session,
             sset,
             page_title="账号管理",
-            page_sub="新建账号、调整角色、重置密码、停用账号",
             active="users",
             users=users,
             role_options=(
@@ -290,7 +289,6 @@ def _render_tokens(request, user, auth_session, session, *, ok=None, err=None,
         context=_ctx(
             user, auth_session, sset,
             page_title="API 令牌",
-            page_sub="给 AI / 脚本用的机器凭证；每个令牌只显示一次",
             active="tokens",
             ok=ok, err=err,
             tokens=tokens.list_tokens(session),
@@ -422,7 +420,6 @@ def admin_logs_page(
         context=_ctx(
             user, auth_session, sset,
             page_title="变更日志",
-            page_sub="谁、什么时候、从哪个入口，把什么改成了什么",
             active="logs",
             items=items,
             total=total,
@@ -482,7 +479,6 @@ def admin_settings_page(
             auth_session,
             sset,
             page_title="系统设置",
-            page_sub="调整运行参数，保存后立即生效",
             active="settings",
             items=settings_store.snapshot(session),
             groups=settings_store.GROUPS,

@@ -119,7 +119,6 @@ def datasheet_page(
             auth_session,
             sset,
             page_title="导入规格书",
-            page_sub="上传 PDF / 文本 → 自动识别参数 → 人工复核 → 入库（标记未复核）",
             active="datasheet",
             companies=companies,
             products=products,
