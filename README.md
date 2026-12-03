@@ -28,9 +28,9 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.8.3**（2026-12-03）。本版修复宽屏下顶栏导航被挤成两排的问题：1600px 以上导航改为按内容宽度单行铺开；同时去掉市场消息页副标题，减少顶栏占用。
-> 数据库仍是 **schema v9**，不新增迁移，页面路由与 `/api/v1` 接口无变化。
-> 变更明细见 [v1.8.3 发布说明](docs/releases/v1.8.3.md)。
+> 当前版本 **v1.8.4**（2026-12-03）。本版给消息源加上按名称与归一化地址的双重去重：管理页不能再登记同名或同一 feed 的不同写法；升级时自动合并已有重复源，消息一条不丢。
+> 数据库升到 **schema v10**，新增消息源名称唯一索引并合并重复源；页面路由与 `/api/v1` 接口无变化。
+> 变更明细见 [v1.8.4 发布说明](docs/releases/v1.8.4.md)。
 
 ## 界面预览
 
@@ -62,7 +62,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.8.3
+  ghcr.io/kid941005/competitive-board:1.8.4
 ```
 
 镜像公开可拉，无需登录。首次启动的初始管理员密码在 `docker compose logs app`（或 `docker logs competitive-board`）里。
@@ -865,9 +865,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.3`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.4`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.3` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.4` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -910,19 +910,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.8.3
+  ghcr.io/kid941005/competitive-board:1.8.4
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.8.3 -t competitive-board:1.8.3 ./backend
+docker build --build-arg APP_VERSION=1.8.4 -t competitive-board:1.8.4 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.8.3
+  competitive-board:1.8.4
 ```
 
 ### 配置项在哪改
@@ -933,7 +933,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.8.3` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.8.4` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1012,7 +1012,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.3`（[发布说明](docs/releases/v1.8.3.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.4`（[发布说明](docs/releases/v1.8.4.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 

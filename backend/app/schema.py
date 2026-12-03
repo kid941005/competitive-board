@@ -22,14 +22,14 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from sqlalchemy import text
+from sqlalchemy import func, text
 from sqlmodel import Session, select
 
-from . import audit, range_pair
-from .models import Adoption, Product, ProductSpec, SpecMetric
+from . import audit, news_sources, range_pair
+from .models import Adoption, NewsItem, NewsSource, Product, ProductSpec, SpecMetric
 
 # 当前代码期望的表结构版本。加一版就在这里改一个数字，并在 MIGRATIONS 末尾追加一步。
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 10
 
 _VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -387,6 +387,109 @@ def _v8_news_tables(session: Session) -> None:
     conn.exec_driver_sql(IX_NEWS_ITEM_TIME)
 
 
+UX_NEWS_SOURCE_NAME = (
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_news_sources_name "
+    "ON news_sources (lower(trim(name)))"
+)
+
+
+def _dedupe_news_sources(session: Session) -> None:
+    """合并重复消息源：名称或归一化地址相同的只留一条。
+
+    重复源最常见的来源是同一份 feed 被以 `.../feed`、`.../feed/`、带 utm 的
+    形式重复添加。先按名称和归一化地址做并查集分组，再选一条保留：
+    优先启用、条目更多、id 更小。被合并源的消息全部迁到保留源，不丢数据。
+    合并完成后建名称唯一索引，以后从管理页也加不进同名源。
+    """
+    rows = session.exec(select(NewsSource).order_by(NewsSource.id)).all()
+    parent = {int(src.id): int(src.id) for src in rows if src.id is not None}
+
+    def find(node: int) -> int:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def union(left: int, right: int) -> None:
+        left_root, right_root = find(left), find(right)
+        if left_root != right_root:
+            parent[right_root] = left_root
+
+    by_name: dict[str, int] = {}
+    by_url: dict[str, int] = {}
+    for src in rows:
+        if src.id is None:
+            continue
+        source_id = int(src.id)
+        name_key = news_sources.normalize_source_name(src.name)
+        if name_key:
+            if name_key in by_name:
+                union(source_id, by_name[name_key])
+            else:
+                by_name[name_key] = source_id
+        url_key = news_sources.normalize_source_url(src.url)
+        if url_key:
+            if url_key in by_url:
+                union(source_id, by_url[url_key])
+            else:
+                by_url[url_key] = source_id
+
+    groups: dict[int, list[NewsSource]] = {}
+    for src in rows:
+        if src.id is None:
+            continue
+        groups.setdefault(find(int(src.id)), []).append(src)
+
+    before_count = len(rows)
+    notes: list[str] = []
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        counts = {
+            int(src.id): int(session.exec(
+                select(func.count()).select_from(NewsItem).where(NewsItem.source_id == src.id)
+            ).one() or 0)
+            for src in group
+            if src.id is not None
+        }
+        group.sort(key=lambda src: (
+            0 if src.enabled else 1,
+            -counts.get(int(src.id), 0),
+            int(src.id or 0),
+        ))
+        winner, losers = group[0], group[1:]
+        # 保留源的名字只清空白，不改写大小写；地址只去首尾空白，避免破坏大小写敏感的路径。
+        winner.name = " ".join((winner.name or "").split())
+        winner.url = (winner.url or "").strip()
+        moved = 0
+        for loser in losers:
+            for item in session.exec(
+                select(NewsItem).where(NewsItem.source_id == loser.id)
+            ).all():
+                item.source_id = winner.id
+                session.add(item)
+                moved += 1
+            session.flush()
+            session.delete(loser)
+            session.flush()
+            notes.append(f"合并消息源「{loser.name}」→「{winner.name}」")
+        winner.item_count = counts.get(int(winner.id), 0) + moved
+        session.add(winner)
+    session.flush()
+
+    if notes:
+        audit.record(
+            session, actor="system", actor_kind="system", action="update",
+            object_type="news_source", label="重复消息源", origin="migration",
+            changes=[{
+                "field": "重复源", "old": f"{before_count} 条",
+                "new": f"{before_count - len(notes)} 条",
+            }],
+            note="；".join(notes),
+        )
+    session.connection().exec_driver_sql(UX_NEWS_SOURCE_NAME)
+
+
 def _v9_news_real_url(session: Session) -> None:
     """news_items 加 real_url：Google News 跳转链接解析后的原文地址。
 
@@ -499,6 +602,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(7, "幂等记录增加请求体指纹", _v7_idempotency_fingerprint),
     Migration(8, "市场消息：新闻源与消息表（去重键 + 翻页索引）", _v8_news_tables),
     Migration(9, "市场消息：缓存 Google News 跳转链接解析出的原文地址", _v9_news_real_url),
+    Migration(10, "消息源按名称/归一化地址去重并加名称唯一索引", _dedupe_news_sources),
 )
 
 

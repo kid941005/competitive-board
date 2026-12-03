@@ -36,10 +36,11 @@ from app.db import engine as app_engine
 from app.db import init_db
 from app.importer import import_rows
 from app.main import app
-from app.models import AuditLog, Entity, Product, ProductSpec, SpecMetric
+from app.models import AuditLog, Entity, NewsItem, NewsSource, Product, ProductSpec, SpecMetric
 from app.seed import seed
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, SQLModel, select
 
 _state: dict[str, object] = {}
@@ -77,6 +78,7 @@ def _temp_engine(name: str):
 UX_INDEXES = [
     "ux_adoptions_customer_product",
     "ux_news_items_dedupe",
+    "ux_news_sources_name",
     "ux_news_sources_url",
     "ux_products_entity_model",
     "ux_specs_product_metric",
@@ -159,6 +161,46 @@ def test_upgrade_from_old_database_merges_duplicates():
         assert all(row.actor == "system" for row in logs)
 
     assert _indexes(engine) == UX_INDEXES
+
+
+# ── 2b. v10：消息源按名称/归一化地址去重 ───────────────────────────────────
+def test_v10_merges_duplicate_news_sources_and_adds_name_index():
+    engine = _temp_engine("v10.db")
+    SQLModel.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as s:
+        s.add(NewsSource(id=1, name="重复源", url="https://example.com/feed", enabled=False))
+        s.add(NewsSource(id=2, name=" 重复源 ", url="https://example.com/feed/?utm_source=x",
+                         enabled=True))
+        s.add(NewsSource(id=3, name="正常源", url="https://example.com/other", enabled=True))
+        s.commit()
+        s.add(NewsItem(source_id=1, guid="a", title="旧条目", published_at=now, dedupe_key="k1"))
+        s.add(NewsItem(source_id=2, guid="b", title="新条目", published_at=now, dedupe_key="k2"))
+        s.commit()
+
+    result = schema.migrate(engine)
+    assert any(step.startswith("v10") for step in result["applied"]), result
+
+    with Session(engine) as s:
+        sources = s.exec(select(NewsSource).order_by(NewsSource.id)).all()
+        assert [src.id for src in sources] == [2, 3]
+        winner = s.get(NewsSource, 2)
+        assert winner.name == "重复源", "保留源名称只去空白，仍可读"
+        assert winner.item_count == 2, "被合并源的条目数要累加到保留源"
+        assert s.get(NewsSource, 1) is None
+        assert {item.source_id for item in s.exec(select(NewsItem)).all()} == {2}
+        logs = s.exec(select(AuditLog).where(AuditLog.origin == "migration")).all()
+        assert any("合并消息源" in (row.note or "") for row in logs), "合并必须留审计"
+
+    assert "ux_news_sources_name" in _indexes(engine)
+    try:
+        with Session(engine) as s:
+            s.add(NewsSource(name="重复源", url="https://example.com/unique-name"))
+            s.commit()
+    except IntegrityError:
+        pass
+    else:
+        raise AssertionError("名称唯一索引必须兜住同名源")
 
 
 # ── 3. v3：合并风量/静压两套指标 ────────────────────────────────────────────

@@ -269,6 +269,40 @@ def test_admin_source_crud_and_delete_cascades():
     with Session(engine) as session:
         assert len(session.exec(select(NewsSource).where(NewsSource.name == "重复源")).all()) == 0
 
+    # 同名不同地址也不能登记
+    dup_name = client.post(
+        "/admin/news/create",
+        data={"name": "新源", "url": "https://example.com/same-name/feed", "lang": "en"},
+    )
+    assert dup_name.status_code in (200, 303)
+    with Session(engine) as session:
+        assert len(session.exec(select(NewsSource).where(
+            NewsSource.url == "https://example.com/same-name/feed"
+        )).all()) == 0
+
+    # 地址只差末尾斜杠或 utm 参数，也算同一个源
+    dup_url = client.post(
+        "/admin/news/create",
+        data={"name": "地址变体源", "url": "https://example.com/new/feed?utm_source=x", "lang": "en"},
+    )
+    assert dup_url.status_code in (200, 303)
+    with Session(engine) as session:
+        assert len(session.exec(select(NewsSource).where(NewsSource.name == "地址变体源")).all()) == 0
+
+    # 更新时也不能把另一条改成已存在的名称
+    with Session(engine) as session:
+        second = NewsSource(name="第二源", url="https://example.com/second/feed", kind="rss", lang="zh")
+        session.add(second)
+        session.commit()
+        second_id = second.id
+    renamed = client.post(
+        f"/admin/news/{second_id}/update",
+        data={"name": "新源", "url": "https://example.com/second/feed", "lang": "zh"},
+    )
+    assert renamed.status_code in (200, 303)
+    with Session(engine) as session:
+        assert session.get(NewsSource, second_id).name == "第二源"
+
     client.post(f"/admin/news/{source_id}/toggle")
     with Session(engine) as session:
         assert session.get(NewsSource, source_id).enabled is False

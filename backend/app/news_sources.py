@@ -19,7 +19,7 @@ entity 写公司名，seed 时按 name / name_en 匹配现有档案，匹配不�
 
 from __future__ import annotations
 
-from urllib.parse import quote_plus
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
 
 # Google News 检索 RSS。hl / gl / ceid 三个参数要一起改，否则语言和地区会错位。
 GOOGLE_NEWS_ZH = "https://news.google.com/rss/search?q={query}&hl=zh-CN&gl=CN&ceid=CN:zh-Hans"
@@ -30,6 +30,38 @@ def google_news(query: str, *, lang: str = "en") -> str:
     """按关键词生成 Google News 检索地址。加引号即精确短语，+ 即「且」。"""
     template = GOOGLE_NEWS_ZH if lang == "zh" else GOOGLE_NEWS_EN
     return template.format(query=quote_plus(query))
+
+
+def normalize_source_name(name: str | None) -> str:
+    """消息源名称的去重口径：忽略大小写、首尾和连续空白。"""
+    return " ".join((name or "").split()).casefold()
+
+
+_TRACKING_QUERY_KEYS = {
+    "fbclid", "gclid", "yclid", "mc_cid", "mc_eid", "igshid", "spm",
+}
+
+
+def normalize_source_url(url: str | None) -> str:
+    """消息源地址的去重口径。
+
+    同一份 feed 常以 `.../feed`、`.../feed/`、带 utm 参数或大小写不同的形式被
+    重复添加。这里统一按「小写 + 去首尾空白 + 去掉末尾斜杠 + 去掉 fragment +
+    去掉跟踪参数 + query 排序」比较，避免列表里出现两条实际相同的源。
+    """
+    text = (url or "").strip().lower()
+    if not text:
+        return ""
+    parts = urlsplit(text)
+    if not parts.scheme and not parts.netloc:
+        return text.rstrip("/")
+    path = parts.path.rstrip("/") or "/"
+    query = sorted(
+        (key, value)
+        for key, value in parse_qsl(parts.query, keep_blank_values=True)
+        if not key.startswith("utm_") and key not in _TRACKING_QUERY_KEYS
+    )
+    return urlunsplit((parts.scheme, parts.netloc, path, urlencode(query), ""))
 
 
 BUILTIN_SOURCES: list[dict] = [

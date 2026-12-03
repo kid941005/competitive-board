@@ -274,8 +274,8 @@ class NewsSource(SQLModel, table=True):
     __tablename__ = "news_sources"
 
     id: int | None = Field(default=None, primary_key=True)
-    name: str = Field(index=True)
-    url: str = Field(description="RSS / Atom / RDF 地址，唯一（大小写与首尾空格不计）")
+    name: str = Field(index=True, description="显示名称，唯一（大小写与首尾空白不计）")
+    url: str = Field(description="RSS / Atom / RDF 地址，唯一（大小写、首尾空格与跟踪参数不计）")
     kind: str = Field(default="rss", description="rss / atom / rdf，仅供展示，解析按实际内容判定")
     entity_id: int | None = Field(default=None, foreign_key="entities.id", index=True)
     lang: str = Field(default="zh", description="zh / en")

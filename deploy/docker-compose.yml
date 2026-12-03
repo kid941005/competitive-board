@@ -167,8 +167,8 @@ services:
       context: ../backend
       dockerfile: Dockerfile
       args:
-        APP_VERSION: ${CIB_IMAGE_TAG:-1.8.3}
-    image: ghcr.io/kid941005/competitive-board:${CIB_IMAGE_TAG:-1.8.3}
+        APP_VERSION: ${CIB_IMAGE_TAG:-1.8.4}
+    image: ghcr.io/kid941005/competitive-board:${CIB_IMAGE_TAG:-1.8.4}
     profiles: ["app"]
     restart: unless-stopped
     logging: *default-logging

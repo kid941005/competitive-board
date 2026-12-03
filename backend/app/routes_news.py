@@ -331,7 +331,7 @@ def _parse_form(
     session: Session, *, name: str, url: str, lang: str, entity_id: str, enabled: bool
 ) -> tuple[dict | None, str | None]:
     """表单校验。返回 (数据, 错误消息)，两者只有一个非空。"""
-    clean_name = (name or "").strip()
+    clean_name = " ".join((name or "").split())
     if not clean_name:
         return None, "名称不能为空"
     if len(clean_name) > NAME_LIMIT:
@@ -364,11 +364,20 @@ def _parse_form(
     )
 
 
-def _url_taken(session: Session, url: str, *, skip_id: int | None = None) -> bool:
-    stmt = select(NewsSource).where(func.lower(func.trim(NewsSource.url)) == url.lower())
-    if skip_id:
-        stmt = stmt.where(NewsSource.id != skip_id)
-    return session.exec(stmt).first() is not None
+def _duplicate_source(
+    session: Session, *, name: str, url: str, skip_id: int | None = None
+) -> str | None:
+    """返回与现有消息源重复的字段（"名称" / "地址"），没有重复则 None。"""
+    target_name = news_sources.normalize_source_name(name)
+    target_url = news_sources.normalize_source_url(url)
+    for source in session.exec(select(NewsSource)).all():
+        if skip_id and source.id == skip_id:
+            continue
+        if news_sources.normalize_source_name(source.name) == target_name:
+            return "名称"
+        if news_sources.normalize_source_url(source.url) == target_url:
+            return "地址"
+    return None
 
 
 @router.post("/admin/news/create")
@@ -387,8 +396,9 @@ def create_source(
     )
     if error:
         return _redirect("/admin/news", error, "err")
-    if _url_taken(session, data["url"]):
-        return _redirect("/admin/news", "这个地址已经在列表里了", "err")
+    duplicate = _duplicate_source(session, name=data["name"], url=data["url"])
+    if duplicate:
+        return _redirect("/admin/news", f"{duplicate}已经在列表里了", "err")
 
     source = NewsSource(**data)
     session.add(source)
@@ -430,8 +440,14 @@ def create_company_keyword_sources(
     ).all()
     if not companies:
         return _redirect("/admin/news", "还没有友商公司档案，先在「产品管理」里建公司", "err")
-    existing_names = set(session.exec(select(NewsSource.name)).all())
-    existing_urls = {u.strip().lower() for u in session.exec(select(NewsSource.url)).all()}
+    existing_names = {
+        news_sources.normalize_source_name(name)
+        for name in session.exec(select(NewsSource.name)).all()
+    }
+    existing_urls = {
+        news_sources.normalize_source_url(url)
+        for url in session.exec(select(NewsSource.url)).all()
+    }
     created = skipped = 0
     for entity in companies:
         for code in (("zh", "en") if lang == "both" else (lang,)):
@@ -439,12 +455,14 @@ def create_company_keyword_sources(
             if spec is None:
                 skipped += 1
                 continue
-            if spec["name"] in existing_names or spec["url"].lower() in existing_urls:
+            spec_name = news_sources.normalize_source_name(spec["name"])
+            spec_url = news_sources.normalize_source_url(spec["url"])
+            if spec_name in existing_names or spec_url in existing_urls:
                 skipped += 1
                 continue
             session.add(NewsSource(**spec, entity_id=entity.id, enabled=True))
-            existing_names.add(spec["name"])
-            existing_urls.add(spec["url"].lower())
+            existing_names.add(spec_name)
+            existing_urls.add(spec_url)
             created += 1
     if created:
         audit.record(
@@ -484,8 +502,11 @@ def update_source(
     )
     if error:
         return _redirect("/admin/news", error, "err")
-    if _url_taken(session, data["url"], skip_id=source_id):
-        return _redirect("/admin/news", "这个地址已经在列表里了", "err")
+    duplicate = _duplicate_source(
+        session, name=data["name"], url=data["url"], skip_id=source_id
+    )
+    if duplicate:
+        return _redirect("/admin/news", f"{duplicate}已经在列表里了", "err")
 
     before = _source_snapshot(source, _entity_name(session, source.entity_id))
     for key, value in data.items():
