@@ -25,11 +25,21 @@ from app.db import engine, init_db
 from app.main import app
 from app.models import NewsItem, NewsSource
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 ADMIN_PW = "link-test-pass-123"
 GOOGLE_URL = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW85?oc=5"
+GOOGLE_URL_2 = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW86?oc=5"
+GOOGLE_URL_BACKFILL_A = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW89?oc=5"
+GOOGLE_URL_MERGE_A = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW90?oc=5"
+GOOGLE_URL_MERGE_B = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW91?oc=5"
+GOOGLE_URL_ROUTE = "https://news.google.com/rss/articles/CBMiU0FVX3lxTE14NW92?oc=5"
 REAL_URL = "https://wallstreetcn.com/articles/3775491"
+REAL_URL_RESOLVE = "https://wallstreetcn.com/articles/3775492"
+REAL_URL_BACKFILL_A = "https://wallstreetcn.com/articles/3775493"
+REAL_URL_BACKFILL_B = "https://wallstreetcn.com/articles/3775494"
+REAL_URL_MERGE = "https://wallstreetcn.com/articles/3775495"
+REAL_URL_ROUTE = "https://wallstreetcn.com/articles/3775496"
 
 # 文章页只需要 c-wiz 上那两个签名属性；真实页面还有 600 KB 别的噪音，与本解析无关
 PAGE = '<html><body><c-wiz data-n-a-sg="SIG-abc" data-n-a-ts="1776982968262006584"></c-wiz></body></html>'
@@ -177,16 +187,49 @@ def test_go_redirects_to_cached_real_url():
 
 def test_go_resolves_and_caches(monkeypatch):
     client = _boot()
-    monkeypatch.setattr(news_link, "resolve_google_news", lambda url, **kw: REAL_URL)
+    monkeypatch.setattr(
+        news_link, "resolve_google_news", lambda url, **kw: REAL_URL_RESOLVE
+    )
     with Session(engine) as session:
         source = _source(session)
         item = _item(session, source, url=GOOGLE_URL, title="现场解析 102", key="go-resolve-102")
         item_id = item.id
     resp = client.get(f"/news/item/{item_id}/go", follow_redirects=False)
     assert resp.status_code == 302
-    assert resp.headers["location"] == REAL_URL
+    assert resp.headers["location"] == REAL_URL_RESOLVE
     with Session(engine) as session:
-        assert session.get(NewsItem, item_id).real_url == REAL_URL
+        assert session.get(NewsItem, item_id).real_url == REAL_URL_RESOLVE
+    client.__exit__(None, None, None)
+
+
+def test_go_commits_merge_when_resolved_url_already_exists(monkeypatch):
+    """现场解析撞上已有同原文条目时，并表结果必须落库。
+
+    resolve_item 会删掉当前这条、把 real_url 并进已有行；此时 item.real_url
+    仍是 None，路由不能再用它判断要不要 commit，否则并表被回滚、重复依旧。
+    """
+    client = _boot()
+    monkeypatch.setattr(
+        news_link, "resolve_google_news", lambda url, **kw: REAL_URL_ROUTE
+    )
+    with Session(engine) as session:
+        source = _source(session)
+        cached = _item(
+            session, source, url=GOOGLE_URL_MERGE_A, title="已有原文 104", key="go-cached-104"
+        )
+        cached.real_url = REAL_URL_ROUTE
+        session.add(cached)
+        session.commit()
+        pending_item = _item(
+            session, source, url=GOOGLE_URL_ROUTE, title="同原文新链接 105", key="go-pending-105"
+        )
+        cached_id, pending_id = cached.id, pending_item.id
+    resp = client.get(f"/news/item/{pending_id}/go", follow_redirects=False)
+    assert resp.status_code == 302
+    assert resp.headers["location"] == REAL_URL_ROUTE
+    with Session(engine) as session:
+        assert session.get(NewsItem, pending_id) is None
+        assert session.get(NewsItem, cached_id) is not None
     client.__exit__(None, None, None)
 
 
@@ -217,11 +260,21 @@ def test_go_missing_item_redirects_to_news():
 
 # ── 后台补解析 ──────────────────────────────────────────────────────────────
 def test_backfill_resolves_pending_google_items(monkeypatch):
-    monkeypatch.setattr(news_link, "resolve_google_news", lambda url, **kw: REAL_URL)
+    def fake_resolve(url, **kw):
+        if url == GOOGLE_URL_BACKFILL_A:
+            return REAL_URL_BACKFILL_A
+        if url == GOOGLE_URL_2:
+            return REAL_URL_BACKFILL_B
+        # 其他历史遗留的待解析条目给唯一原文，避免与这两条互相合并
+        return "https://wallstreetcn.com/articles/other-" + url.rsplit("/", 1)[-1].split("?")[0]
+
+    monkeypatch.setattr(news_link, "resolve_google_news", fake_resolve)
     with Session(engine) as session:
         source = _source(session)
-        first = _item(session, source, url=GOOGLE_URL, title="补解析 201", key="backfill-201")
-        second = _item(session, source, url=GOOGLE_URL, title="补解析 202", key="backfill-202")
+        first = _item(
+            session, source, url=GOOGLE_URL_BACKFILL_A, title="补解析 201", key="backfill-201"
+        )
+        second = _item(session, source, url=GOOGLE_URL_2, title="补解析 202", key="backfill-202")
         plain = _item(
             session, source, url="https://example.com/plain", title="普通 203", key="backfill-203"
         )
@@ -230,9 +283,35 @@ def test_backfill_resolves_pending_google_items(monkeypatch):
     done = news_link.backfill(limit=10, workers=2)
     assert done >= 2
     with Session(engine) as session:
-        assert session.get(NewsItem, ids[0]).real_url == REAL_URL
-        assert session.get(NewsItem, ids[1]).real_url == REAL_URL
+        assert session.get(NewsItem, ids[0]).real_url == REAL_URL_BACKFILL_A
+        assert session.get(NewsItem, ids[1]).real_url == REAL_URL_BACKFILL_B
         assert session.get(NewsItem, ids[2]).real_url is None
+
+
+def test_backfill_merges_items_resolving_to_same_real_url(monkeypatch):
+    monkeypatch.setattr(
+        news_link, "resolve_google_news", lambda url, **kw: REAL_URL_MERGE
+    )
+    with Session(engine) as session:
+        source = _source(session)
+        first = _item(
+            session, source, url=GOOGLE_URL_MERGE_A, title="同稿 A", key="merge-a"
+        )
+        second = _item(
+            session, source, url=GOOGLE_URL_MERGE_B, title="同稿 B", key="merge-b"
+        )
+        ids = [first.id, second.id]
+    done = news_link.backfill(limit=10, workers=2)
+    assert done >= 2
+    with Session(engine) as session:
+        rows = session.exec(
+            select(NewsItem).where(NewsItem.real_url == REAL_URL_MERGE)
+        ).all()
+        assert len(rows) == 1
+        winner = rows[0]
+        assert winner.id in ids
+        assert winner.dedupe_key in ("merge-a", "merge-b")
+        assert sum(1 for item_id in ids if session.get(NewsItem, item_id) is not None) == 1
 
 
 def test_garturlreq_context_shape_is_the_two_element_form():

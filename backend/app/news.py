@@ -50,7 +50,7 @@ from .news_fetch import (
     FeedError,
     FeedItem,
     FetchResult,
-    dedupe_key,
+    dedupe_key_for,
     fetch_feed,
     parse_feed,
 )
@@ -185,24 +185,25 @@ def _store_items(
     session: Session, source: NewsSource, entries: list[FeedItem], now: datetime
 ) -> int:
     """按 dedupe_key 批量去重后插入。一次查询判重，避免 N 条 N 次查库。"""
-    prepared: list[tuple[FeedItem, str]] = []
+    prepared: list[tuple[FeedItem, str, str]] = []
     seen: set[str] = set()
     for entry in entries:
-        key = dedupe_key(entry.url, source.id or 0, entry.guid)
+        title = _clean_title(entry.title, source.url)
+        key = dedupe_key_for(entry.url, source.id or 0, entry.guid, title)
         if key in seen:  # 同一个源里重复出现的条目，先在本批内去掉
             continue
         seen.add(key)
-        prepared.append((entry, key))
+        prepared.append((entry, key, title))
     if not prepared:
         return 0
 
     existing = set(
         session.exec(
-            select(NewsItem.dedupe_key).where(NewsItem.dedupe_key.in_([k for _, k in prepared]))
+            select(NewsItem.dedupe_key).where(NewsItem.dedupe_key.in_([k for _, k, _ in prepared]))
         ).all()
     )
     added = 0
-    for entry, key in prepared:
+    for entry, key, title in prepared:
         if key in existing:
             continue
         session.add(
@@ -211,7 +212,7 @@ def _store_items(
                 entity_id=source.entity_id,
                 guid=entry.guid,
                 url=entry.url,
-                title=_clean_title(entry.title, source.url),
+                title=title,
                 summary=entry.summary,
                 lang=source.lang,
                 # 源没给时间就用抓取时间：宁可时间偏晚，也不要一条消息沉到时间线底部

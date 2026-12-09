@@ -123,10 +123,10 @@ def news_item_go(
         session.rollback()
         target = fallback
     else:
-        if item.real_url:
-            with news._write_lock():
-                session.add(item)
-                session.commit()
+        # 解析成功要提交：resolve_item 可能把这条并进已有同原文的条目并删掉它，
+        # 此时 item.real_url 仍是 None，不能靠它判断有没有改动。
+        with news._write_lock():
+            session.commit()
     return RedirectResponse(safe_url(target) or "/news", status_code=302)
 
 

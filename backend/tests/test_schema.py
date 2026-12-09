@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from _http import enable_csrf
 from _wide import wide_headers
-from app import schema
+from app import news_fetch, schema
 from app.db import engine as app_engine
 from app.db import init_db
 from app.importer import import_rows
@@ -193,14 +193,95 @@ def test_v10_merges_duplicate_news_sources_and_adds_name_index():
         assert any("合并消息源" in (row.note or "") for row in logs), "合并必须留审计"
 
     assert "ux_news_sources_name" in _indexes(engine)
+    with Session(engine) as s:
+        s.add(NewsSource(name="唯一索引探测", url="https://example.com/unique-name-1"))
+        s.commit()
     try:
         with Session(engine) as s:
-            s.add(NewsSource(name="重复源", url="https://example.com/unique-name"))
+            s.add(NewsSource(name="唯一索引探测", url="https://example.com/unique-name-2"))
             s.commit()
     except IntegrityError:
         pass
     else:
         raise AssertionError("名称唯一索引必须兜住同名源")
+
+
+# ── 2c. v11：Google News 同标题重复按标题键合并 ─────────────────────────────
+def test_v11_merges_duplicate_google_news_and_rekeys():
+    engine = _temp_engine("v11.db")
+    SQLModel.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as s:
+        s.add(
+            NewsSource(
+                id=1,
+                name="Google 源",
+                url="https://news.google.com/rss/search?q=x",
+                enabled=True,
+            )
+        )
+        s.commit()
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="a",
+                url="https://news.google.com/rss/articles/CBMiA?oc=5",
+                title="同一条消息",
+                published_at=now,
+                dedupe_key="old-a",
+            )
+        )
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="b",
+                url="https://news.google.com/rss/articles/CBMiB?oc=5",
+                title="同一条消息",
+                published_at=now,
+                dedupe_key="old-b",
+            )
+        )
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="c",
+                url="https://news.google.com/rss/articles/CBMiC?oc=5",
+                title="另一条消息",
+                published_at=now,
+                dedupe_key="old-c",
+            )
+        )
+        s.commit()
+
+    result = schema.migrate(engine)
+    assert any(step.startswith("v11") for step in result["applied"]), result
+
+    with Session(engine) as s:
+        rows = s.exec(select(NewsItem).order_by(NewsItem.id)).all()
+        assert len(rows) == 2
+        assert [row.title for row in rows] == ["同一条消息", "另一条消息"]
+        assert rows[0].dedupe_key == news_fetch.title_key("同一条消息")
+        assert rows[1].dedupe_key == news_fetch.title_key("另一条消息")
+        logs = s.exec(select(AuditLog).where(AuditLog.origin == "migration")).all()
+        assert any("重复市场消息" in (row.object_label or "") for row in logs)
+
+    with Session(engine) as s:
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="d",
+                url="https://news.google.com/rss/articles/CBMiD?oc=5",
+                title="同一条消息",
+                published_at=now,
+                dedupe_key=news_fetch.title_key("同一条消息"),
+            )
+        )
+        try:
+            s.commit()
+        except IntegrityError:
+            pass
+        else:
+            raise AssertionError("标题键必须由唯一索引继续挡住重复")
 
 
 # ── 3. v3：合并风量/静压两套指标 ────────────────────────────────────────────

@@ -1719,7 +1719,7 @@ def push_news(
             guid = "push:" + hashlib.sha1(
                 f"{title}|{published.isoformat()}".encode("utf-8")
             ).hexdigest()
-        dedupe = news_fetch.dedupe_key(url, source.id or 0, guid or (url or ""))
+        dedupe = news_fetch.dedupe_key_for(url, source.id or 0, guid or (url or ""), title)
         prepared.append({
             "title": title,
             "url": url,

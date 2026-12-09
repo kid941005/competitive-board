@@ -24,7 +24,7 @@ from app import news, settings_store
 from app.db import engine, init_db
 from app.main import app
 from app.models import Entity, NewsItem, NewsSource
-from app.news_fetch import FeedError, FetchResult, dedupe_key, fetch_feed, parse_feed
+from app.news_fetch import FeedError, FetchResult, dedupe_key, fetch_feed, parse_feed, title_key
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -39,6 +39,18 @@ RSS = """<?xml version="1.0" encoding="UTF-8"?>
 <item><title>Second</title><link>https://example.com/b</link>
   <description>b</description>
   <pubDate>Wed, 26 Nov 2025 09:30:00 +0000</pubDate></item>
+</channel></rss>"""
+
+GOOGLE_RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>g</title>
+<item><title>同一条 Google 消息</title>
+  <link>https://news.google.com/rss/articles/CBMiA?oc=5</link>
+  <description>same</description>
+  <pubDate>Tue, 25 Nov 2025 08:00:00 GMT</pubDate><guid>a</guid></item>
+<item><title>同一条 Google 消息</title>
+  <link>https://news.google.com/rss/articles/CBMiB?oc=5</link>
+  <description>same</description>
+  <pubDate>Tue, 25 Nov 2025 08:00:00 GMT</pubDate><guid>b</guid></item>
 </channel></rss>"""
 
 ATOM = """<?xml version="1.0" encoding="utf-8"?>
@@ -147,6 +159,34 @@ def test_refresh_stores_items_once():
         assert second["added"] == 0
         assert source.item_count == 2
         assert len(session.exec(select(NewsItem)).all()) == 2
+
+
+def test_google_news_same_title_different_links_stored_once():
+    init_db()
+    with Session(engine) as session:
+        source = _add_source(
+            session,
+            name="Google 标题源",
+            url="https://news.google.com/rss/search?q=x",
+        )
+        first = news.refresh_source(session, source, fetch=_fetcher(GOOGLE_RSS))
+        session.commit()
+        assert first["added"] == 1
+        rows = session.exec(
+            select(NewsItem).where(NewsItem.source_id == source.id)
+        ).all()
+        assert len(rows) == 1
+        assert rows[0].dedupe_key == title_key("同一条 Google 消息")
+
+        # 同一篇稿子换了新的 Google 跳转链接再抓一遍：标题键必须继续挡住
+        changed = GOOGLE_RSS.replace("CBMiA", "CBMiC").replace("CBMiB", "CBMiD")
+        second = news.refresh_source(session, source, fetch=_fetcher(changed))
+        session.commit()
+        assert second["added"] == 0
+        rows = session.exec(
+            select(NewsItem).where(NewsItem.source_id == source.id)
+        ).all()
+        assert len(rows) == 1
 
 
 def test_not_modified_marks_ok_without_adding():

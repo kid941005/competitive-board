@@ -27,12 +27,13 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from . import settings_store
 from .db import IS_SQLITE, WRITE_LOCK, engine
-from .models import NewsItem
-from .news_fetch import decompress_body
+from .models import NewsItem, NewsSource
+from .news_fetch import decompress_body, is_google_news, normalize_url
 
 log = logging.getLogger("cib.news_link")
 
@@ -71,17 +72,6 @@ _GARTURL_CONTEXT = [
 
 class LinkError(RuntimeError):
     """解析失败：网络错误、页面结构变了、或 Google 返回里没有原文地址。"""
-
-
-def is_google_news(url: str | None) -> bool:
-    """是不是 Google News 的文章跳转链接。别的链接不需要也不该去解析。"""
-    if not url:
-        return False
-    try:
-        parts = urllib.parse.urlsplit(url)
-    except ValueError:
-        return False
-    return parts.netloc.endswith("news.google.com") and "/articles/" in parts.path
 
 
 def _proxy_setting(session: Session) -> str | None:
@@ -180,6 +170,72 @@ def resolve_url(
     return resolve_google_news(url, timeout=timeout, proxy=proxy)
 
 
+def _same_article(session: Session, item: NewsItem, real_url: str) -> NewsItem | None:
+    """找已经解析到同一原文地址的另一条消息。
+
+    Google News 的不同跳转链接可能指向同一篇稿子；只看标题不够稳，原文地址相同
+    就是同一篇，直接合并，避免同标题两条。
+    """
+    normalized = normalize_url(real_url)
+    if not normalized:
+        return None
+    stmt = select(NewsItem).where(NewsItem.real_url.is_not(None))
+    if item.id is not None:
+        stmt = stmt.where(NewsItem.id != item.id)
+    for other in session.exec(stmt).all():
+        if other.real_url and normalize_url(other.real_url) == normalized:
+            return other
+    return None
+
+
+def _sync_source_count(session: Session, source_id: int) -> None:
+    """合并会删行，源的 item_count 必须同步，否则列表页数字对不上。"""
+    source = session.get(NewsSource, source_id)
+    if source is None:
+        return
+    source.item_count = int(
+        session.exec(
+            select(func.count())
+            .select_from(NewsItem)
+            .where(NewsItem.source_id == source_id)
+        ).one()
+        or 0
+    )
+    session.add(source)
+
+
+def _merge_into(session: Session, winner: NewsItem, loser: NewsItem) -> None:
+    """把后到的那条并进先到的：保留标题与来源，补齐原文/实体/摘要/更早时间。"""
+    if not winner.real_url and loser.real_url:
+        winner.real_url = loser.real_url
+    if winner.entity_id is None and loser.entity_id is not None:
+        winner.entity_id = loser.entity_id
+    if not winner.summary and loser.summary:
+        winner.summary = loser.summary
+    if loser.published_at is not None:
+        loser_ts = loser.published_at.timestamp()
+        winner_ts = winner.published_at.timestamp() if winner.published_at else None
+        if winner_ts is None or loser_ts < winner_ts:
+            winner.published_at = loser.published_at
+    session.add(winner)
+    source_ids = {int(winner.source_id), int(loser.source_id)}
+    session.delete(loser)
+    session.flush()
+    for source_id in source_ids:
+        _sync_source_count(session, source_id)
+
+
+def _attach_real_url(session: Session, item: NewsItem, real_url: str) -> NewsItem:
+    """写回原文地址；若这条原文已在别处，合并成一条，避免同标题再次出现。"""
+    existing = _same_article(session, item, real_url)
+    if existing is not None:
+        _merge_into(session, existing, item)
+        return existing
+    item.real_url = real_url
+    session.add(item)
+    return item
+
+
 def resolve_item(
     session: Session,
     item: NewsItem,
@@ -198,8 +254,7 @@ def resolve_item(
     if proxy is None:
         proxy = _proxy_setting(session)
     target = resolve_google_news(item.url, timeout=timeout, proxy=proxy)
-    item.real_url = target
-    session.add(item)
+    _attach_real_url(session, item, target)
     return target
 
 
@@ -261,8 +316,7 @@ def backfill(limit: int = BACKFILL_BATCH, *, workers: int = BACKFILL_WORKERS) ->
                     item = session.get(NewsItem, item_id)
                     if item is None or item.real_url:
                         continue
-                    item.real_url = real
-                    session.add(item)
+                    _attach_real_url(session, item, real)
                     session.commit()
                     done += 1
             finally:

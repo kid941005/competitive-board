@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 import urllib.error
 import urllib.request
 import zlib
@@ -41,6 +42,8 @@ SUMMARY_LIMIT = 400
 PROLOG_LIMIT = 4096
 # 只用来认「同一篇稿子」：去掉 utm_* 这类投放参数，否则同一个链接会被当成两条。
 TRACKING_KEYS = frozenset({"fbclid", "gclid", "yclid", "msclkid"})
+# 标题归一化时抹掉的零宽字符：不同媒体转码时常混进这些不可见字符。
+_ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200d\u2060\ufeff")
 
 
 class FeedError(RuntimeError):
@@ -325,3 +328,53 @@ def dedupe_key(url: str | None, source_id: int, guid: str) -> str:
     """有链接就按链接认（跨源合并同一篇稿子），没有链接才退到「源 + guid」。"""
     basis = normalize_url(url) if url else f"src:{source_id}|{guid}"
     return hashlib.sha1(basis.encode("utf-8")).hexdigest()
+
+
+def is_google_news(url: str | None) -> bool:
+    """是不是 Google News 的文章跳转链接。
+
+    Google News RSS 的 <link> 是 news.google.com/rss/articles/... 的跳转页。
+    同一篇稿子反复被收录时会拿到不同跳转地址，所以去重不能只看链接。
+    """
+    if not url:
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    return (
+        host == "news.google.com" or host.endswith(".news.google.com")
+    ) and "/articles/" in parts.path
+
+
+def normalize_title(title: str) -> str:
+    """标题归一化：全半角、大小写、零宽字符、空白与标点两侧空格都抹平。"""
+    text = unicodedata.normalize("NFKC", title or "")
+    text = text.translate(_ZERO_WIDTH)
+    text = " ".join(text.casefold().split())
+    for mark in "，。！？；：、,.!?;:":
+        text = text.replace(" " + mark, mark).replace(mark + " ", mark)
+    return text.strip()
+
+
+def title_key(title: str) -> str:
+    """Google News 的内容型去重键：同一标题只留一条。
+
+    链接会变、标题不会。非 Google 源仍走 dedupe_key，不受影响。
+    """
+    normalized = normalize_title(title)
+    if not normalized:
+        return ""
+    return hashlib.sha1(("gnews-title:" + normalized).encode("utf-8")).hexdigest()
+
+
+def dedupe_key_for(
+    url: str | None, source_id: int, guid: str, title: str | None = None
+) -> str:
+    """按条目类型选键：Google News 用标题，其余仍用链接/源 + guid。"""
+    if title and is_google_news(url):
+        key = title_key(title)
+        if key:
+            return key
+    return dedupe_key(url, source_id, guid)
