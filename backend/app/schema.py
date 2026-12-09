@@ -29,7 +29,7 @@ from . import audit, news_sources, range_pair
 from .models import Adoption, NewsItem, NewsSource, Product, ProductSpec, SpecMetric
 
 # 当前代码期望的表结构版本。加一版就在这里改一个数字，并在 MIGRATIONS 末尾追加一步。
-CURRENT_SCHEMA_VERSION = 11
+CURRENT_SCHEMA_VERSION = 12
 
 _VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -639,6 +639,140 @@ def _v11_news_title_dedupe(session: Session) -> None:
         )
 
 
+def _v12_news_title_dedupe(session: Session) -> None:
+    """全源同标题去重：v11 只处理了 Google News，官方 RSS 仍会重复。
+
+    同一篇稿子常同时出现在「官方 RSS」和「Google 检索」里，链接完全不同；
+    也有官方博客自己重发、Google 跨检索源重复收录的情况。这些行的 dedupe_key
+    还是链接键，标题键只在 Google 行上生效，所以时间线继续重复。
+
+    这一版对**所有** NewsItem 按 normalize_title 分组（已解析出 real_url 的
+    再按原文地址并一次），每组保留一条，并把所有有标题的行都改成标题键——
+    包括非 Google 行。只改保留行不够：老行的链接键不会和新条目的标题键冲突，
+    下一次重发仍会插入第二条。
+    """
+    from .news_fetch import is_google_news, normalize_title, normalize_url, title_key
+
+    rows = [row for row in session.exec(select(NewsItem)).all() if row.id is not None]
+    if not rows:
+        return
+
+    parent = {int(row.id): int(row.id) for row in rows}
+
+    def find(node: int) -> int:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def union(left: int, right: int) -> None:
+        a, b = find(left), find(right)
+        if a != b:
+            parent[b] = a
+
+    by_title: dict[str, int] = {}
+    by_real_url: dict[str, int] = {}
+    for row in rows:
+        item_id = int(row.id)
+        title = normalize_title(row.title)
+        if title:
+            if title in by_title:
+                union(item_id, by_title[title])
+            else:
+                by_title[title] = item_id
+        if row.real_url and not is_google_news(row.real_url):
+            real = normalize_url(row.real_url)
+            if real:
+                if real in by_real_url:
+                    union(item_id, by_real_url[real])
+                else:
+                    by_real_url[real] = item_id
+
+    groups: dict[int, list[NewsItem]] = {}
+    for row in rows:
+        groups.setdefault(find(int(row.id)), []).append(row)
+
+    kept: list[NewsItem] = []
+    merged = 0
+    for group in groups.values():
+        # 优先留「非 Google 直连地址」：来源归因更准，点进去也不经跳转；
+        # 同为 Google 行时优先已解析出原文地址的。
+        group.sort(
+            key=lambda row: (
+                0 if not is_google_news(row.url) else 1,
+                0 if row.real_url else 1,
+                0 if row.entity_id is not None else 1,
+                int(row.id or 0),
+            )
+        )
+        winner = group[0]
+        for loser in group[1:]:
+            if not winner.real_url and loser.real_url:
+                winner.real_url = loser.real_url
+            if winner.entity_id is None and loser.entity_id is not None:
+                winner.entity_id = loser.entity_id
+            if not winner.summary and loser.summary:
+                winner.summary = loser.summary
+            if loser.published_at is not None:
+                loser_ts = loser.published_at.timestamp()
+                winner_ts = (
+                    winner.published_at.timestamp() if winner.published_at else None
+                )
+                if winner_ts is None or loser_ts < winner_ts:
+                    winner.published_at = loser.published_at
+            session.delete(loser)
+            merged += 1
+        session.add(winner)
+        kept.append(winner)
+
+    if merged:
+        session.flush()
+
+    rekeyed = 0
+    for row in kept:
+        key = title_key(row.title)
+        if key and row.dedupe_key != key:
+            row.dedupe_key = key
+            session.add(row)
+            rekeyed += 1
+    if rekeyed:
+        session.flush()
+
+    for source_id in {int(row.source_id) for row in rows}:
+        source = session.get(NewsSource, source_id)
+        if source is None:
+            continue
+        source.item_count = int(
+            session.exec(
+                select(func.count())
+                .select_from(NewsItem)
+                .where(NewsItem.source_id == source_id)
+            ).one()
+            or 0
+        )
+        session.add(source)
+    session.flush()
+
+    if merged or rekeyed:
+        audit.record(
+            session,
+            actor="system",
+            actor_kind="system",
+            action="update",
+            object_type="news_item",
+            label="重复市场消息",
+            origin="migration",
+            changes=[
+                {
+                    "field": "市场消息",
+                    "old": f"{len(rows)} 条",
+                    "new": f"{len(kept)} 条（全源标题键）",
+                }
+            ],
+            note=f"合并同标题 {merged} 条，{rekeyed} 条改标题键",
+        )
+
+
 @dataclass(frozen=True)
 class Migration:
     version: int
@@ -733,6 +867,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(9, "市场消息：缓存 Google News 跳转链接解析出的原文地址", _v9_news_real_url),
     Migration(10, "消息源按名称/归一化地址去重并加名称唯一索引", _dedupe_news_sources),
     Migration(11, "市场消息：Google News 同标题去重", _v11_news_title_dedupe),
+    Migration(12, "市场消息：全源同标题去重", _v12_news_title_dedupe),
 )
 
 

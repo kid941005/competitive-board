@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import unicodedata
 import urllib.error
 import urllib.request
@@ -44,6 +45,9 @@ PROLOG_LIMIT = 4096
 TRACKING_KEYS = frozenset({"fbclid", "gclid", "yclid", "msclkid"})
 # 标题归一化时抹掉的零宽字符：不同媒体转码时常混进这些不可见字符。
 _ZERO_WIDTH = str.maketrans("", "", "\u200b\u200c\u200d\u2060\ufeff")
+# 同一篇稿子的标题常多一个股票代码：欧菲光(002456.SZ) / 欧菲光。
+# 只从去重键里去掉，不改展示标题。
+_STOCK_CODE = re.compile(r"[（(]\d{6}(?:\.[A-Za-z]{2,4})?[)）]")
 
 
 class FeedError(RuntimeError):
@@ -349,31 +353,38 @@ def is_google_news(url: str | None) -> bool:
 
 
 def normalize_title(title: str) -> str:
-    """标题归一化：全半角、大小写、零宽字符、空白与标点两侧空格都抹平。"""
+    """标题归一化：全半角、大小写、零宽字符、股票代码和所有空白都抹平。
+
+    空白全去掉而不是折叠成一个：中文标题里的「华为 Mate 90」和「华为Mate 90」
+    在视觉上是同一条，只折叠空格仍会得到两个键。
+    """
     text = unicodedata.normalize("NFKC", title or "")
     text = text.translate(_ZERO_WIDTH)
-    text = " ".join(text.casefold().split())
-    for mark in "，。！？；：、,.!?;:":
-        text = text.replace(" " + mark, mark).replace(mark + " ", mark)
-    return text.strip()
+    text = _STOCK_CODE.sub("", text)
+    return "".join(text.casefold().split())
 
 
 def title_key(title: str) -> str:
-    """Google News 的内容型去重键：同一标题只留一条。
+    """内容型去重键：同一篇稿子无论从哪个源进来，只留一条。
 
-    链接会变、标题不会。非 Google 源仍走 dedupe_key，不受影响。
+    链接会变（Google News 跳转页、媒体改版、同一篇文章的多个入口），标题不会。
+    标题为空时返回空串，调用方退回链接键。
     """
     normalized = normalize_title(title)
     if not normalized:
         return ""
-    return hashlib.sha1(("gnews-title:" + normalized).encode("utf-8")).hexdigest()
+    return hashlib.sha1(("news-title:" + normalized).encode("utf-8")).hexdigest()
 
 
 def dedupe_key_for(
     url: str | None, source_id: int, guid: str, title: str | None = None
 ) -> str:
-    """按条目类型选键：Google News 用标题，其余仍用链接/源 + guid。"""
-    if title and is_google_news(url):
+    """有标题就用标题键，没有标题才退回链接/源 + guid。
+
+    标题去重必须覆盖所有源，不只 Google News：官方 RSS 与 Google 检索会同时
+    收录同一篇稿子，只按链接去重时两边各留一条，时间线上仍是重复。
+    """
+    if title:
         key = title_key(title)
         if key:
             return key

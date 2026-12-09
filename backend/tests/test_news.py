@@ -24,7 +24,15 @@ from app import news, settings_store
 from app.db import engine, init_db
 from app.main import app
 from app.models import Entity, NewsItem, NewsSource
-from app.news_fetch import FeedError, FetchResult, dedupe_key, fetch_feed, parse_feed, title_key
+from app.news_fetch import (
+    FeedError,
+    FetchResult,
+    dedupe_key,
+    fetch_feed,
+    normalize_title,
+    parse_feed,
+    title_key,
+)
 from fastapi.testclient import TestClient
 from sqlmodel import Session, select
 
@@ -51,6 +59,18 @@ GOOGLE_RSS = """<?xml version="1.0" encoding="UTF-8"?>
   <link>https://news.google.com/rss/articles/CBMiB?oc=5</link>
   <description>same</description>
   <pubDate>Tue, 25 Nov 2025 08:00:00 GMT</pubDate><guid>b</guid></item>
+</channel></rss>"""
+
+OFFICIAL_DUP_RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>o</title>
+<item><title>官方同一条消息</title>
+  <link>https://vendor.example.com/news/1</link>
+  <description>same</description>
+  <pubDate>Tue, 25 Nov 2025 08:00:00 GMT</pubDate><guid>o-1</guid></item>
+<item><title>官方同一条消息</title>
+  <link>https://vendor.example.com/news/2?utm_source=rss</link>
+  <description>same</description>
+  <pubDate>Tue, 25 Nov 2025 08:00:00 GMT</pubDate><guid>o-2</guid></item>
 </channel></rss>"""
 
 ATOM = """<?xml version="1.0" encoding="utf-8"?>
@@ -180,6 +200,45 @@ def test_google_news_same_title_different_links_stored_once():
 
         # 同一篇稿子换了新的 Google 跳转链接再抓一遍：标题键必须继续挡住
         changed = GOOGLE_RSS.replace("CBMiA", "CBMiC").replace("CBMiB", "CBMiD")
+        second = news.refresh_source(session, source, fetch=_fetcher(changed))
+        session.commit()
+        assert second["added"] == 0
+        rows = session.exec(
+            select(NewsItem).where(NewsItem.source_id == source.id)
+        ).all()
+        assert len(rows) == 1
+
+
+def test_normalize_title_ignores_spaces_and_stock_code():
+    assert normalize_title("华为 Mate 90") == normalize_title("华为Mate 90")
+    assert normalize_title("欧菲光(002456.SZ)：公司发布预告") == normalize_title(
+        "欧菲光：公司发布预告"
+    )
+    assert normalize_title("   ") == ""
+
+
+def test_official_rss_same_title_different_links_stored_once():
+    """非 Google 源也要按标题去重：官方 RSS 与 Google 检索会同时收录同一篇稿子。"""
+    init_db()
+    with Session(engine) as session:
+        source = _add_source(
+            session,
+            name="官方标题源",
+            url="https://vendor.example.com/feed/",
+        )
+        first = news.refresh_source(session, source, fetch=_fetcher(OFFICIAL_DUP_RSS))
+        session.commit()
+        assert first["added"] == 1
+        rows = session.exec(
+            select(NewsItem).where(NewsItem.source_id == source.id)
+        ).all()
+        assert len(rows) == 1
+        assert rows[0].dedupe_key == title_key("官方同一条消息")
+
+        # 同一篇稿子换一条直连地址再抓：标题键必须继续挡住
+        changed = OFFICIAL_DUP_RSS.replace("/news/1", "/news/9").replace(
+            "/news/2", "/news/10"
+        )
         second = news.refresh_source(session, source, fetch=_fetcher(changed))
         session.commit()
         assert second["added"] == 0

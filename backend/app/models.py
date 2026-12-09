@@ -293,8 +293,10 @@ class NewsItem(SQLModel, table=True):
     """一条市场消息。
 
     dedupe_key 是全局唯一去重键：同一篇稿子被两个源同时收录时只留一条，
-    否则时间线里会出现两条一模一样的标题。Google News 用规范化标题，其余用
-    规范化链接或「源 + guid」，键的算法见 news_fetch.dedupe_key_for。
+    否则时间线里会出现两条一模一样的标题。**所有源**都优先用规范化标题，
+    标题为空时才退回规范化链接或「源 + guid」；键的算法见
+    news_fetch.dedupe_key_for。官方 RSS 与 Google 检索会同时收录同一篇稿子，
+    只按链接去重挡不住。
     published_at 统一 UTC（源里没给时间就落抓取时间），展示时再转本地时区。
     """
 
@@ -313,5 +315,5 @@ class NewsItem(SQLModel, table=True):
     lang: str = Field(default="zh")
     published_at: datetime = Field(index=True)
     fetched_at: datetime = Field(default_factory=utcnow)
-    dedupe_key: str = Field(description="sha1(规范化标题/链接) 或 sha1(源 + guid)，全局唯一")
+    dedupe_key: str = Field(description="sha1(规范化标题)，标题为空才 sha1(链接) / sha1(源 + guid)，全局唯一")
 

@@ -284,6 +284,86 @@ def test_v11_merges_duplicate_google_news_and_rekeys():
             raise AssertionError("标题键必须由唯一索引继续挡住重复")
 
 
+# ── 2d. v12：全源同标题去重（v11 只管 Google，官方 RSS 仍重复） ───────────
+def test_v12_merges_same_title_across_sources_and_rekeys_non_google():
+    engine = _temp_engine("v12.db")
+    SQLModel.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as s:
+        s.add(
+            NewsSource(
+                id=1,
+                name="官方源",
+                url="https://vendor.example.com/feed",
+                enabled=True,
+            )
+        )
+        s.add(
+            NewsSource(
+                id=2,
+                name="Google 源",
+                url="https://news.google.com/rss/search?q=x",
+                enabled=True,
+            )
+        )
+        s.commit()
+        # 同一篇稿子：Google 行有原文地址，官方行是直连地址。
+        s.add(
+            NewsItem(
+                source_id=2,
+                guid="g1",
+                url="https://news.google.com/rss/articles/CBMiA?oc=5",
+                real_url="https://vendor.example.com/news/1",
+                title="跨源同一条消息",
+                published_at=now,
+                dedupe_key="google-old",
+            )
+        )
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="a1",
+                url="https://vendor.example.com/news/1",
+                title="跨源同一条消息",
+                published_at=now,
+                dedupe_key="official-old-1",
+            )
+        )
+        # 一条非 Google 的独有消息：v11 不会碰它，v12 必须把它改成标题键。
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="a2",
+                url="https://vendor.example.com/news/2",
+                title="官方独有条目",
+                published_at=now,
+                dedupe_key="official-old-2",
+            )
+        )
+        s.commit()
+
+    result = schema.migrate(engine)
+    assert any(step.startswith("v12") for step in result["applied"]), result
+
+    with Session(engine) as s:
+        rows = s.exec(select(NewsItem).order_by(NewsItem.id)).all()
+        assert len(rows) == 2, [(r.id, r.title, r.source_id) for r in rows]
+        merged = next(row for row in rows if row.title == "跨源同一条消息")
+        # 保留官方直连行，但把 Google 行解析出的原文地址并过来。
+        assert merged.source_id == 1
+        assert merged.url == "https://vendor.example.com/news/1"
+        assert merged.real_url == "https://vendor.example.com/news/1"
+        assert merged.dedupe_key == news_fetch.title_key("跨源同一条消息")
+
+        solo = next(row for row in rows if row.title == "官方独有条目")
+        assert solo.dedupe_key == news_fetch.title_key("官方独有条目")
+
+        assert s.get(NewsSource, 1).item_count == 2
+        assert s.get(NewsSource, 2).item_count == 0
+        logs = s.exec(select(AuditLog).where(AuditLog.origin == "migration")).all()
+        assert any("重复市场消息" in (row.object_label or "") for row in logs)
+
+
 # ── 3. v3：合并风量/静压两套指标 ────────────────────────────────────────────
 def test_v3_merges_fan_metrics_and_drops_vacuum():
     """跨大类对比里出现两行流量、两行静压 —— 迁移要把风扇那套并进气泵那套。
