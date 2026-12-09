@@ -19,10 +19,12 @@ import hmac
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from fastapi import Depends, Request
 from sqlmodel import Session, select
 
+from . import config, tokens
 from .db import get_session
 from .models import AuthSession, User, utcnow
 
@@ -153,13 +155,25 @@ def revoke_session(session: Session, token: str) -> None:
 
 
 def revoke_user_sessions(session: Session, user_id: int) -> int:
-    """改密或停用账号时，踢掉该用户全部会话。"""
+    """踢掉该用户全部会话（只删会话，令牌由 revoke_user_credentials 一起处理）。"""
     rows = session.exec(select(AuthSession).where(AuthSession.user_id == user_id)).all()
     for row in rows:
         session.delete(row)
     if rows:
         session.flush()
     return len(rows)
+
+
+def revoke_user_credentials(session: Session, user_id: int) -> tuple[int, int]:
+    """踢掉该用户的**全部**凭据：会话 + 名下 API 令牌。
+
+    原实现只删 AuthSession：降级为 viewer、甚至停用账号之后，此人签发的 admin
+    令牌照样能签发新令牌、读写全部数据（P1-3）。令牌本身没有归属字段时也无从
+    枚举，所以这里和迁移（schema v13）一起补齐。
+    """
+    sessions = revoke_user_sessions(session, user_id)
+    revoked_tokens = tokens.revoke_all_for_user(session, user_id)
+    return sessions, revoked_tokens
 
 
 def purge_expired(session: Session) -> int:
@@ -202,7 +216,23 @@ class CsrfInvalid(Exception):
     """CSRF 令牌缺失或不匹配。"""
 
 
+class PasswordChangeRequired(Exception):
+    """账号被要求先改密码（初始管理员 / 管理员重置后）。
+
+    页面请求跳改密页，机器接口回 403 —— 在改完之前，除登录/登出/改密之外的
+    所有入口都不可用。没有这道闸，初始密码即使不写日志也仍可长期使用。
+    """
+
+
 # ── 依赖 ───────────────────────────────────────────────────────────────────
+# 强制改密期间仍然可用的入口：登录、登出、改密页、静态资源、健康检查
+_PASSWORD_CHANGE_ALLOWED = ("/login", "/logout", "/account/password", "/healthz")
+
+
+def _password_change_allowed(path: str) -> bool:
+    return path in _PASSWORD_CHANGE_ALLOWED or path.startswith("/static/")
+
+
 def get_current(
     request: Request, session: Session = Depends(get_session)
 ) -> tuple[User, AuthSession]:
@@ -214,6 +244,9 @@ def get_current(
     # 结构化访问日志要能看出是谁的请求；这两个值只放在 request.state，不参与鉴权。
     request.state.user = user.username
     request.state.role = user.role
+    # 被要求改密的账号在改完之前进不了任何业务页面（初始管理员密码 / 重置密码后）
+    if user.must_change_password and not _password_change_allowed(request.url.path):
+        raise PasswordChangeRequired()
     return hit
 
 
@@ -274,15 +307,48 @@ def view_ctx(user: User, auth_session: AuthSession) -> dict:
 
 
 # ── 初始化 ─────────────────────────────────────────────────────────────────
-def ensure_bootstrap_admin(session: Session) -> tuple[str, str] | None:
+BOOTSTRAP_TOKEN_FILE = ".bootstrap-token"
+
+
+def _write_bootstrap_token(username: str, password: str) -> Path:
+    """把初始密码写进数据目录下的 0600 文件，返回路径（密码不进日志）。
+
+    写不进去就直接拒绝启动：初始密码只在这里出现一次，写不进受限文件就等于
+    没人能拿到它，静默继续只会让人对着登录页猜。
+    """
+    path = config.DATA_DIR / BOOTSTRAP_TOKEN_FILE
+    try:
+        path.write_text(f"{username}\t{password}\n", encoding="utf-8")
+        os.chmod(path, 0o600)
+    except OSError as exc:
+        raise RuntimeError(
+            f"无法写入初始密码文件 {path}：{exc}。"
+            "请确认数据目录可写，或显式设置 CIB_ADMIN_PASSWORD 后重启。"
+        ) from exc
+    return path
+
+
+def clear_bootstrap_token() -> None:
+    """初始密码改掉之后删除一次性文件（不存在时什么也不做）。"""
+    try:
+        (config.DATA_DIR / BOOTSTRAP_TOKEN_FILE).unlink()
+    except OSError:
+        pass
+
+
+def ensure_bootstrap_admin(session: Session) -> tuple[str, Path | None] | None:
     """没有管理员时创建一个。
 
-    返回 (账号名, 自动生成的明文密码)；已有管理员时返回 None。明文密码仅此一次
-    可见，由调用方打印到启动日志。把账号名一起返回，是为了让日志里的
-    「已创建初始管理员：X」与实际建出来的账号同源 —— 两边各读一次环境变量，
-    改了一处就会打印出错误的账号名。
+    返回 (账号名, 密码文件路径)；已有管理员时返回 None。**密码本身从不返回、也不进日志**
+    （原实现把明文密码打进启动日志，docker logs / journald / 日志平台留存数月，
+    拿到日志的人等于拿到 admin，P1-5）。
 
-    密码来源优先级：CIB_ADMIN_PASSWORD → 随机生成并打印到日志。
+    密码来源两条路，差别只在「谁知道密码」：
+    - CIB_ADMIN_PASSWORD 显式配置：运维自己定的，不落文件，第二个返回值为 None，
+      也不强制改密（这是运维的选择，且它从未进过日志）。
+    - 随机生成：写进 <数据目录>/.bootstrap-token（权限 0600），只把**路径**交给调用方，
+      并置 must_change_password —— 登录后必须先改密才进得去业务页面。
+
     显式配置的密码若不合规，直接抛错拒绝启动 —— 不静默降级成弱口令。
     """
     if session.exec(select(User).where(User.role == "admin")).first() is not None:
@@ -306,7 +372,13 @@ def ensure_bootstrap_admin(session: Session) -> tuple[str, str] | None:
             password_hash=hash_password(password),
             role="admin",
             created_by="bootstrap",
+            # 只有「我们自己生成、写进文件」的密码才强制改：显式配置的
+            # CIB_ADMIN_PASSWORD 是运维自己选的，从未进过日志。
+            must_change_password=generated,
         )
     )
     session.commit()
-    return (username, password) if generated else None
+    if generated:
+        return (username, _write_bootstrap_token(username, password))
+    # 显式配置的密码：运维自己知道，不落文件、不进日志，也没有「首次改密」要求
+    return (username, None)

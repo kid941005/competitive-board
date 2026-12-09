@@ -3,7 +3,8 @@
 #   docker compose -f docker-compose.yml -f docker-compose.pg.yml up -d
 # 要用本地源码构建，再叠加 docker-compose.build.yml。
 #
-# ⚠️ 密码在下面三处（DATABASE_URL / POSTGRES_PASSWORD），部署前请一起改。
+# ⚠️ 口令不再写死在本文件里：POSTGRES_PASSWORD 必须由 shell 环境或 .env 提供，
+#    缺失时 compose 直接拒绝启动（而不是悄悄退回一个谁都知道的默认口令）。
 #    且 PostgreSQL 的密码**只在数据目录首次初始化时生效**：pgdata 卷已存在时
 #    改这里不起作用，需要先进库 ALTER USER，或删除卷重建（会丢数据）。
 #
@@ -13,7 +14,10 @@
 services:
   app:
     environment:
-      DATABASE_URL: "postgresql+psycopg://ciboard:ciboard-change-me@db:5432/ciboard"
+      # 与下面 db 的 POSTGRES_PASSWORD 是同一个变量：只改一处，不会出现
+      # 「库里口令是 A、连接串里是 B」这种重启后才暴露的错配。
+      # URL 里的口令若含 @ : / 等字符需先做 URL 编码，或直接用字母数字口令。
+      DATABASE_URL: "postgresql+psycopg://ciboard:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@db:5432/ciboard"
     depends_on:
       db:
         condition: service_healthy
@@ -31,7 +35,8 @@ services:
     environment:
       POSTGRES_DB: "ciboard"
       POSTGRES_USER: "ciboard"
-      POSTGRES_PASSWORD: "ciboard-change-me"
+      # 必填变量插值：${VAR:?msg} 在未设置时会让 `docker compose up` 直接报错退出
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}"
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
       TZ: "Asia/Shanghai"
     command:

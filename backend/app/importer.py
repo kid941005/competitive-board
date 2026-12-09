@@ -30,7 +30,15 @@ from sqlmodel import Session, select
 
 from . import adoptions, config, entity_names, range_pair, references, units
 from .compare import metric_applies
-from .models import Entity, Product, ProductSpec, SpecMetric, SpecSource
+from .models import (
+    ADOPTION_STATUS,
+    Adoption,
+    Entity,
+    Product,
+    ProductSpec,
+    SpecMetric,
+    SpecSource,
+)
 from .numeric import clamp_confidence, parse_number
 from .sanitize import safe_url
 
@@ -167,9 +175,11 @@ class ImportReport:
     conversions: list[str] = field(default_factory=list)
     # 单位有歧义、原样保留待人工确认的（Vrms、只写 V 的电压）
     needs_review: list[str] = field(default_factory=list)
-    # 「关联客户」列落成的采用记录
+    # 「关联客户」列 / 「客户采用」工作表落成的采用记录
     adoptions_added: list[str] = field(default_factory=list)
-    # 关联客户里没法结构化、只写进备注的原文
+    # 已存在但状态 / 年份 / 备注变了的采用记录（恢复备份时会命中）
+    adoptions_updated: list[str] = field(default_factory=list)
+    # 关联客户里没法结构化、只写进备注的原文；以及采用表里跳过的行（附原因）
     adoptions_skipped: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     # 条数封顶：错在「表头/单位」这种系统性问题上时，几万行会刷出几万条同样的报错，
@@ -199,6 +209,7 @@ class ImportReport:
             "conversions": self.conversions,
             "needs_review": self.needs_review,
             "adoptions_added": self.adoptions_added,
+            "adoptions_updated": self.adoptions_updated,
             "adoptions_skipped": self.adoptions_skipped,
             "errors": self.errors,
             "errors_truncated": self.errors_truncated,
@@ -282,11 +293,108 @@ def rows_from_csv(text: str) -> tuple[list[dict], list[str]]:
     return rows, headers
 
 
-def rows_from_xlsx(data: bytes) -> tuple[list[dict], list[str]]:
-    """解析 xlsx 第一个工作表，返回 (行字典列表, 已识别的表头)。
+# 「客户采用」工作表的列名契约，与 backup.py 的导出一一对应（备份 → 恢复靠它对齐）。
+# 「所属公司」只在同型号属于多家公司时用来消歧，「更新时间」只给人看 —— 都不要丢，
+# 否则一家友商的型号被另一家认领，或恢复后版本信息错乱。
+ADOPTION_COLUMN_ALIASES: dict[str, tuple[str, ...]] = {
+    "customer": ("客户", "客户名", "客户名称"),
+    "model": ("产品型号", "型号"),
+    "entity": ("所属公司", "企业名称", "公司"),
+    "status": ("状态", "采用状态"),
+    "year": ("年份", "年度"),
+    "note": ("备注", "说明"),
+}
 
-    表头不必在第 1 行：向下找第一行同时含「企业名称」与「产品型号」的行，
-    兼容带标题行的手工表。多余的辅助工作表（客户对照、官网索引…）不会被读。
+_ADOPTION_ALIASES: dict[str, str] = {
+    _norm_key(alias): field_name
+    for field_name, aliases in ADOPTION_COLUMN_ALIASES.items()
+    for alias in aliases
+}
+
+
+def _adoption_mapping(cells: list[str]) -> dict[int, str] | None:
+    """认「客户采用」表头；认不出返回 None。
+
+    要求「客户」+「产品型号」同时在场：只有一列的半截表不猜，宁可当未知工作表跳过，
+    否则「参数明细」这种表也可能被误认成采用表。
+    """
+    mapping: dict[int, str] = {}
+    for i, cell in enumerate(cells):
+        if not cell:
+            continue
+        field_name = _ADOPTION_ALIASES.get(_norm_key(cell))
+        if field_name and field_name not in mapping.values():
+            mapping[i] = field_name
+    if {"customer", "model"} <= set(mapping.values()):
+        return mapping
+    return None
+
+
+def _read_sheet(ws) -> tuple[str | None, list[dict], list[str]]:
+    """读一张工作表，返回 (类型, 行, 表头)；类型是 "wide" / "adoption" / None。
+
+    一张表只扫一遍：表头行不必在第 1 行（手工表常带标题行），所以认出表头之前
+    逐行向下试；认出后按类型解析后续行。认不出来的表整张跳过（返回 None）。
+    """
+    kind: str | None = None
+    mapping: dict[int, WideColumn] = {}
+    adoption_map: dict[int, str] = {}
+    headers: list[str] = []
+    rows: list[dict] = []
+    truncated = False
+    cells_seen = 0
+    for lineno, values in enumerate(ws.iter_rows(values_only=True), start=1):
+        cells_seen += len(values)
+        if cells_seen > config.SHEET_MAX_CELLS:
+            raise ImportFileError(
+                f"工作表「{ws.title}」超过 {config.SHEET_MAX_CELLS} 个单元格的安全上限"
+            )
+        if len(rows) >= config.IMPORT_MAX_ROWS:
+            truncated = True
+            break
+        cells = ["" if v is None else str(v).strip() for v in values]
+        if not any(cells):
+            continue
+        if kind is None:
+            mapping, ok = _map_header(cells)
+            if ok:
+                kind = "wide"
+                headers = [c.header for c in mapping.values()]
+                continue
+            found = _adoption_mapping(cells)
+            if found:
+                kind = "adoption"
+                adoption_map = found
+                continue
+            # 既不是宽表表头也不是采用表头：当标题行，继续往下找
+            continue
+        row: dict[str, str] = {}
+        if kind == "wide":
+            for i, cell in enumerate(cells):
+                col = mapping.get(i)
+                if col is not None and cell:
+                    row[col.header] = cell
+        else:
+            for i, cell in enumerate(cells):
+                field_name = adoption_map.get(i)
+                if field_name and cell:
+                    row[field_name] = cell
+        if row:
+            row["_lineno"] = str(lineno)
+            rows.append(row)
+    if kind is None:
+        return None, [], []
+    if truncated:
+        rows.append({"__import_error__": f"表格超过单次上限 {config.IMPORT_MAX_ROWS} 行，已截断"})
+    return kind, rows, headers
+
+
+def _parse_xlsx(data: bytes) -> tuple[list[dict], list[str], list[dict]]:
+    """解析整个工作簿，返回 (宽表行, 宽表表头, 「客户采用」行)。
+
+    为什么扫全部工作表：备份文件（backup.export_all_xlsx）是一本多表工作簿，
+    业务数据在「参数导入」和「客户采用」两张表里，只读第一张会让「备份 → 恢复」
+    断在半路。其它工作表（参数明细、账户、审计、说明…）认不出表头，自然跳过。
     """
     from openpyxl import load_workbook
 
@@ -306,49 +414,34 @@ def rows_from_xlsx(data: bytes) -> tuple[list[dict], list[str]]:
     except Exception as exc:
         raise ImportFileError("工作簿损坏或格式不受支持，请用 Excel 另存为 .xlsx 后重试") from exc
     try:
-        ws = wb.worksheets[0]
-        if ws.max_row * ws.max_column > config.SHEET_MAX_CELLS:
-            raise ImportFileError(
-                f"工作表约 {ws.max_row} 行 × {ws.max_column} 列，超过 "
-                f"{config.SHEET_MAX_CELLS} 个单元格的安全上限"
-            )
-        mapping: dict[int, WideColumn] = {}
-        headers: list[str] = []
-        rows: list[dict] = []
-        truncated = False
-        cells_seen = 0
-        for lineno, values in enumerate(ws.iter_rows(values_only=True), start=1):
-            cells_seen += len(values)
-            if cells_seen > config.SHEET_MAX_CELLS:
-                raise ImportFileError(
-                    f"工作表超过 {config.SHEET_MAX_CELLS} 个单元格的安全上限"
-                )
-            if len(rows) >= config.IMPORT_MAX_ROWS:
-                truncated = True
+        wide_rows: list[dict] = []
+        wide_headers: list[str] = []
+        adoption_rows: list[dict] = []
+        for ws in wb.worksheets:
+            if wide_headers and adoption_rows:
                 break
-            cells = ["" if v is None else str(v).strip() for v in values]
-            if not any(cells):
-                continue
-            if not mapping:
-                mapping, ok = _map_header(cells)
-                if ok:
-                    headers = [c.header for c in mapping.values()]
-                else:
-                    mapping = {}
-                continue
-            row: dict[str, str] = {}
-            for i, cell in enumerate(cells):
-                col = mapping.get(i)
-                if col is not None and cell:
-                    row[col.header] = cell
-            if row:
-                row["_lineno"] = str(lineno)
-                rows.append(row)
-        if truncated:
-            rows.append({"__import_error__": f"表格超过单次上限 {config.IMPORT_MAX_ROWS} 行，已截断"})
-        return rows, headers
+            if ws.max_row * ws.max_column > config.SHEET_MAX_CELLS:
+                raise ImportFileError(
+                    f"工作表「{ws.title}」约 {ws.max_row} 行 × {ws.max_column} 列，超过 "
+                    f"{config.SHEET_MAX_CELLS} 个单元格的安全上限"
+                )
+            kind, rows, headers = _read_sheet(ws)
+            if kind == "wide" and not wide_headers:
+                wide_rows, wide_headers = rows, headers
+            elif kind == "adoption" and not adoption_rows:
+                adoption_rows = rows
+        return wide_rows, wide_headers, adoption_rows
     finally:
         wb.close()
+
+
+def rows_from_xlsx(data: bytes) -> tuple[list[dict], list[str]]:
+    """解析 xlsx，返回宽表 (行字典列表, 已识别的表头)。
+
+    保留这个入口给「只要宽表」的调用方；导入流程用 _parse_xlsx，一并能拿到采用表。
+    """
+    rows, headers, _ = _parse_xlsx(data)
+    return rows, headers
 
 
 # ── 单元格解析 ─────────────────────────────────────────────────────────────
@@ -839,6 +932,110 @@ def import_rows(
     return report
 
 
+def _import_adoptions(session: Session, rows: list[dict], report: ImportReport) -> None:
+    """把「客户采用」工作表回灌成 Adoption 记录。
+
+    为什么不复用宽表那条路（「关联客户」列 + adoptions.add_from_text）：那一列只有一段
+    文本，落库状态固定是「传闻」；备份恢复要求把状态（送样 / 导入设计 / 量产）、年份、
+    备注原样搬回去，否则恢复完业务数据「看起来对了、进度全退化成传闻」。
+    客户解析、年份校验、自采用拦截仍走 adoptions 里那几个函数，不另写一套规则。
+    """
+    if not rows:
+        return
+    marker = next((r.get("__import_error__") for r in rows if "__import_error__" in r), None)
+    if marker:
+        report.add_error(str(marker))
+        return
+    products = session.exec(select(Product)).all()
+    entity_names_by_id = {e.id: e.name for e in session.exec(select(Entity)).all()}
+    by_model: dict[str, list[Product]] = {}
+    for product in products:
+        by_model.setdefault(product.model.strip().lower(), []).append(product)
+    status_by_label = {label: code for code, label in ADOPTION_STATUS.items()}
+    for row in rows:
+        lineno = str(row.get("_lineno") or "").strip()
+        where = f"第 {lineno} 行" if lineno else "采用表"
+        customer_name = (row.get("customer") or "").strip()
+        model = (row.get("model") or "").strip()
+        if not customer_name or not model:
+            report.adoptions_skipped.append(f"{where}：缺客户名或产品型号，跳过")
+            continue
+        candidates = by_model.get(model.lower(), [])
+        if not candidates:
+            report.adoptions_skipped.append(
+                f"{where}：库里没有型号「{model}」（业务数据可能还没导入），跳过"
+            )
+            continue
+        if len(candidates) > 1:
+            # 同型号属于多家公司：用「所属公司」收窄，收窄不到唯一一条就不猜
+            company_key = _entity_key((row.get("entity") or "").strip())
+            narrowed = [
+                p for p in candidates
+                if company_key and _entity_key(entity_names_by_id.get(p.entity_id, "")) == company_key
+            ]
+            if len(narrowed) != 1:
+                report.adoptions_skipped.append(
+                    f"{where}：「{model}」属于多家公司，请在「所属公司」里写清，跳过"
+                )
+                continue
+            candidates = narrowed
+        product = candidates[0]
+        raw_status = (row.get("status") or "").strip()
+        if not raw_status:
+            status = "rumored"
+        elif raw_status in ADOPTION_STATUS:
+            status = raw_status
+        else:
+            status = status_by_label.get(raw_status, "")
+        if not status:
+            report.adoptions_skipped.append(
+                f"{where}：不认识状态「{raw_status}」（可填 "
+                f"{'、'.join(ADOPTION_STATUS.values())}），跳过"
+            )
+            continue
+        year, year_err = adoptions.validate_year(row.get("year") or None)
+        if year_err:
+            report.adoptions_skipped.append(f"{where}：{year_err}，跳过")
+            continue
+        customer = adoptions.resolve_customer(session, customer_name=customer_name)
+        reject = adoptions.reject_self_adoption(product, customer)
+        if reject:
+            report.adoptions_skipped.append(f"{where}：{reject}，跳过")
+            continue
+        note = (row.get("note") or "").strip() or None
+        existing = session.exec(
+            select(Adoption).where(
+                Adoption.customer_id == customer.id, Adoption.product_id == product.id
+            )
+        ).first()
+        if existing is None:
+            session.add(Adoption(customer_id=customer.id, product_id=product.id,
+                                 status=status, year=year, note=note))
+            report.adoptions_added.append(f"{customer.name} / {product.model}")
+            continue
+        changes: list[str] = []
+        if existing.status != status:
+            changes.append(f"状态 {adoptions.status_label(existing.status)} → "
+                           f"{ADOPTION_STATUS[status]}")
+        if existing.year != year:
+            changes.append(f"年份 {existing.year if existing.year is not None else '—'} → "
+                           f"{year if year is not None else '—'}")
+        if (existing.note or "") != (note or ""):
+            changes.append("备注")
+        if not changes:
+            report.adoptions_skipped.append(
+                f"{where}：{customer.name} / {product.model} 已存在且没变，跳过"
+            )
+            continue
+        existing.status = status
+        existing.year = year
+        existing.note = note
+        existing.updated_at = datetime.now(timezone.utc)
+        report.adoptions_updated.append(
+            f"{customer.name} / {product.model}：{'；'.join(changes)}"
+        )
+
+
 def import_csv(
     session: Session, text: str, *, batch_note: str = "CSV 导入", commit: bool = True
 ) -> ImportReport:
@@ -849,15 +1046,25 @@ def import_csv(
 def import_xlsx(
     session: Session, data: bytes, *, batch_note: str = "Excel 导入", commit: bool = True
 ) -> ImportReport:
-    rows, headers = rows_from_xlsx(data)
-    if not rows and not headers:
+    rows, headers, adoption_rows = _parse_xlsx(data)
+    if not rows and not headers and not adoption_rows:
         rep = ImportReport()
         rep.errors.append(
-            "没有读到任何数据：第一个工作表里找不到「企业名称」+「产品型号」表头。"
-            "模板是宽表（一行一个型号），请重新下载模板。"
+            "没有读到任何数据：整个工作簿里找不到「企业名称」+「产品型号」宽表，"
+            "也找不到「客户采用」表。模板是宽表（一行一个型号），请重新下载模板。"
         )
         return rep
-    return import_rows(session, rows, headers, batch_note=batch_note, commit=commit)
+    # 宽表与采用表各自独立回灌：宽表整批被拒（超行数 / 表头不对）时采用表仍要能恢复 ——
+    # 备份文件里这两类数据本来就是分开导出的，不能因为一半有问题把另一半也丢掉。
+    if rows or headers:
+        report = import_rows(session, rows, headers, batch_note=batch_note, commit=False)
+    else:
+        report = ImportReport()
+    _import_adoptions(session, adoption_rows, report)
+    session.flush()
+    if commit:
+        session.commit()
+    return report
 
 
 # ── 模板 ───────────────────────────────────────────────────────────────────
@@ -903,7 +1110,8 @@ TEMPLATE_TIPS: list[tuple[str, str]] = [
     ("", ""),
     ("注意", "导入的参数默认标记「未复核」，需在「产品管理」里逐项确认。"),
     ("注意", "同一份文件重复导入是安全的：值与条件没变的格会被跳过，不清复核标记。"),
-    ("注意", "只读第一个工作表；「客户-友商对照」「友商官网索引」等辅助表不会被导入。"),
+    ("注意", "按工作表识别：含「企业名称」+「产品型号」表头的宽表会被导入，"
+             "「客户采用」表会回灌采用记录（状态 / 年份 / 备注原样），其它工作表忽略。"),
 ]
 
 

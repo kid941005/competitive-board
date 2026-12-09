@@ -8,20 +8,22 @@
   也不要错一条 —— 这里的选择是「解析不出就报错」，让源列表直接显示失败原因，
   而不是让时间线里混进半截数据。
 
-安全：DTD / 实体声明一律拒绝（见 parse_feed）。XML 外部实体（XXE）与实体膨胀
-（billion laughs）在标准库里没有开关，在入口按前 4 KB 挡掉最省事 —— 合法的
-新闻源不需要 DTD。
+安全：
+- 抓取一律走 egress（只允许公网 http/https，重定向逐跳复验），见 fetch_feed；
+- DTD / 实体声明一律拒绝（见 _reject_dtd）。标准库的 ElementTree 对 XXE 与实体
+  膨胀没有开关，只能自己挡；扫描必须覆盖**整篇** —— 只看开头几 KB 时，在声明前
+  垫一段注释就能绕过。合法的新闻源不需要 DTD，宁可拒。
 
 测试通过 refresh_source(fetch=...) 注入假抓取，不碰网络。
 """
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import re
 import unicodedata
-import urllib.error
-import urllib.request
+import urllib.request  # noqa: F401  测试经 app.news_fetch.urllib.request 取属性打桩 opener
 import zlib
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +32,12 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qsl, urljoin, urlsplit, urlunsplit
 from xml.etree import ElementTree
 
+try:  # 装了 defusedxml 就优先用它的解析入口；生产镜像没装则走标准库 + 全文扫描
+    from defusedxml.ElementTree import fromstring as _defused_fromstring
+except ImportError:  # pragma: no cover - 取决于运行环境是否装了可选包
+    _defused_fromstring = None
+
+from .egress import EgressError, fetch_bytes
 from .sanitize import safe_url
 
 USER_AGENT = "CompetitiveBoard/1.1 (+https://github.com/kid941005/competitive-board)"
@@ -40,7 +48,6 @@ MAX_UNCOMPRESSED_BYTES = MAX_BYTES * 4
 MAX_ITEMS = 200
 TITLE_LIMIT = 300
 SUMMARY_LIMIT = 400
-PROLOG_LIMIT = 4096
 # 只用来认「同一篇稿子」：去掉 utm_* 这类投放参数，否则同一个链接会被当成两条。
 TRACKING_KEYS = frozenset({"fbclid", "gclid", "yclid", "msclkid"})
 # 标题归一化时抹掉的零宽字符：不同媒体转码时常混进这些不可见字符。
@@ -85,7 +92,11 @@ def fetch_feed(
     last_modified: str | None = None,
     proxy: str | None = None,
 ) -> FetchResult:
-    """取一个源。304 原样返回（body 为空），由调用方决定「没更新」怎么记。"""
+    """取一个源。304 原样返回（body 为空），由调用方决定「没更新」怎么记。
+
+    抓取走 egress.fetch_bytes：内网地址在解析后就被挡下，重定向逐跳复验，
+    因此这里只会拿到公网 http(s) 的字节。
+    """
     headers = {
         "User-Agent": USER_AGENT,
         "Accept": (
@@ -99,36 +110,28 @@ def fetch_feed(
     if last_modified:
         headers["If-Modified-Since"] = last_modified
 
-    request = urllib.request.Request(url, headers=headers)
     try:
+        # 地址校验、逐跳重定向复验、体积截断、超时都在 egress 里统一做。
         # 代理只由调用方按目标站点决定（目前只给 news.google.com 用），
-        # 不在这里读全局配置，避免把国内官方源也送进代理。
-        if proxy:
-            opener = urllib.request.build_opener(
-                urllib.request.ProxyHandler({"http": proxy, "https": proxy})
-            )
-            response_ctx = opener.open(request, timeout=timeout)
-        else:
-            response_ctx = urllib.request.urlopen(request, timeout=timeout)
-        with response_ctx as response:
-            # 多读一个字节就能判断「超限」，不必等整包下载完
-            body = response.read(max_bytes + 1)
-            if len(body) > max_bytes:
-                raise FeedError(f"响应超过 {max_bytes // (1024 * 1024)} MB，已跳过")
-            return FetchResult(
-                status=getattr(response, "status", 200),
-                body=decompress_body(body, response.headers.get("Content-Encoding")),
-                etag=response.headers.get("ETag"),
-                last_modified=response.headers.get("Last-Modified"),
-            )
-    except urllib.error.HTTPError as exc:
-        if exc.code == 304:
-            return FetchResult(304, etag=etag, last_modified=last_modified)
-        raise FeedError(f"HTTP {exc.code}") from exc
-    except FeedError:
-        raise
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        raise FeedError(f"抓取失败：{exc}") from exc
+        # 这里不读全局配置，避免把国内官方源也送进代理。
+        response = fetch_bytes(
+            url,
+            timeout=timeout,
+            max_bytes=max_bytes,
+            headers=headers,
+            proxy=proxy,
+        )
+    except EgressError as exc:
+        # egress 抛的是中性文案（不含内网地址/端口），可直接进「状态」列
+        raise FeedError(str(exc)) from exc
+    if response.status == 304:
+        return FetchResult(304, etag=etag, last_modified=last_modified)
+    return FetchResult(
+        status=response.status,
+        body=decompress_body(response.body, response.header("content-encoding")),
+        etag=response.header("etag"),
+        last_modified=response.header("last-modified"),
+    )
 
 
 def decompress_body(body: bytes, encoding: str | None) -> bytes:
@@ -161,6 +164,52 @@ def decompress_body(body: bytes, encoding: str | None) -> bytes:
     return out
 
 
+# ── XML 安全 ────────────────────────────────────────────────────────────────
+_BOMS = (
+    (codecs.BOM_UTF32_LE, "utf-32"),
+    (codecs.BOM_UTF32_BE, "utf-32"),
+    (codecs.BOM_UTF16_LE, "utf-16"),
+    (codecs.BOM_UTF16_BE, "utf-16"),
+)
+
+
+def _decode_for_scan(body: bytes) -> str:
+    """把整篇字节解成文本再扫。
+
+    UTF-16/32 的 XML 里 "<!DOCTYPE" 的字节之间夹着 \x00，直接对 bytes 做 lower()
+    找不到；扫描前必须先按 BOM 解码，否则换个编码就成了绕过口。
+    """
+    for bom, encoding in _BOMS:
+        if body.startswith(bom):
+            try:
+                return body.decode(encoding)
+            except (LookupError, UnicodeDecodeError):
+                break
+    # 非 UTF-8 的源（GBK 等）里 DTD 标记仍是 ASCII 字节，replace 解码不影响判别
+    return body.decode("utf-8", errors="replace")
+
+
+def _reject_dtd(body: bytes) -> None:
+    """整篇扫描 DTD / 实体声明，命中就拒绝解析。
+
+    早先只看 body[:4096]：在真正的声明前垫一段长注释，声明就落到窗口之外，
+    ElementTree 照样解析、照样展开实体。窗口式检查本质可绕过，所以扫全文；
+    源本身已被 MAX_BYTES 与解压上限封住（4 MB / 16 MB），扫一遍的代价可忽略。
+    """
+    lowered = _decode_for_scan(body).lower()
+    if "<!entity" in lowered:
+        raise FeedError("源里带实体声明，为防 XXE 已拒绝解析")
+    if "<!doctype" in lowered:
+        raise FeedError("源里带 DTD 声明，为防 XXE 已拒绝解析")
+
+
+def _parse_xml(body: bytes) -> ElementTree.Element:
+    """有 defusedxml 就用它的入口（防护更彻底），否则标准库 + 上面的全文扫描兜底。"""
+    if _defused_fromstring is not None:
+        return _defused_fromstring(body)
+    return ElementTree.fromstring(body)
+
+
 # ── 解析 ────────────────────────────────────────────────────────────────────
 def parse_feed(body: bytes, *, base_url: str = "") -> list[FeedItem]:
     """把 RSS 2.0 / Atom / RSS 1.0（RDF）解析成统一结构。
@@ -170,13 +219,14 @@ def parse_feed(body: bytes, *, base_url: str = "") -> list[FeedItem]:
     """
     if not body.strip():
         raise FeedError("响应为空")
-    prolog = body[:PROLOG_LIMIT].lower()
-    if b"<!doctype" in prolog or b"<!entity" in prolog:
-        raise FeedError("源里带 DTD / 实体声明，为防 XXE 已拒绝解析")
+    _reject_dtd(body)
     try:
-        root = ElementTree.fromstring(body)
+        root = _parse_xml(body)
     except ElementTree.ParseError as exc:
         raise FeedError(f"不是合法的 XML：{exc}") from exc
+    except ValueError as exc:
+        # defusedxml 装了就优先用它，它的 DTD/实体拦截抛 DefusedXmlException(ValueError)
+        raise FeedError("源里带 DTD / 实体声明，为防 XXE 已拒绝解析") from exc
 
     items: list[FeedItem] = []
     for entry in root.iter():

@@ -173,6 +173,18 @@ class Principal:
     token_id: int | None = None
 
 
+def _scopes_from_perms(perms) -> frozenset[str]:
+    """权限位 → scope。角色与会话共用这一份折算，避免两处口径漂移。"""
+    scopes: set[str] = set()
+    if auth.P_VIEW in perms or auth.P_EXPORT in perms:
+        scopes.add("read")
+    if auth.P_WRITE in perms:
+        scopes |= {"write", "ingest"}
+    if auth.P_USERS in perms or auth.P_SETTINGS in perms:
+        scopes.add("admin")
+    return frozenset(scopes)
+
+
 def _cookie_principal(request: Request, session: Session) -> Principal | None:
     """浏览器会话也能调 v1（方便手测），权限按角色折算成 scope。"""
     raw = request.cookies.get(auth.COOKIE_NAME, "")
@@ -182,15 +194,44 @@ def _cookie_principal(request: Request, session: Session) -> Principal | None:
     if hit is None:
         return None
     user, _ = hit
-    perms = auth.permissions_for(user)
-    scopes: set[str] = set()
-    if auth.P_VIEW in perms or auth.P_EXPORT in perms:
-        scopes.add("read")
-    if auth.P_WRITE in perms:
-        scopes |= {"write", "ingest"}
-    if auth.P_USERS in perms or auth.P_SETTINGS in perms:
-        scopes.add("admin")
-    return Principal("user", user.username, frozenset(scopes), user_id=user.id)
+    if user.must_change_password:
+        # 与会话路由同一个闸门：没改密码之前，cookie 身份也不能调 v1
+        raise ApiError(
+            "PASSWORD_CHANGE_REQUIRED",
+            "需要先修改密码",
+            hint="请在网页 /account/password 设置新密码后再调用接口。",
+            status=403,
+        )
+    return Principal("user", user.username, _scopes_from_perms(auth.permissions_for(user)),
+                     user_id=user.id)
+
+
+def _check_token_owner(session: Session, row) -> None:
+    """令牌必须仍然「挂在一个能用的人身上」。
+
+    令牌原来是匿名凭据：停用账号、把管理员降成 viewer、甚至改别人密码，都只踢
+    会话（AuthSession），手里那张 admin 令牌照用不误，还能签新令牌（P1-3）。
+    现在令牌带 owner_user_id，每次使用都回头核对账号状态与当前角色能给的 scope。
+    """
+    if row.owner_user_id is None:
+        # 迁移无法归属的历史令牌（created_by 对不上任何账号）：保留可用，
+        # 但管理面会显示「无归属」，建议吊销重签。
+        return
+    owner = session.get(auth.User, row.owner_user_id)
+    if owner is None or not owner.is_active:
+        raise ApiError(
+            "UNAUTHENTICATED",
+            "令牌所属账号已停用或已删除",
+            hint="请联系管理员重新签发令牌",
+        )
+    allowed = _scopes_from_perms(auth.ROLE_PERMISSIONS.get(owner.role, frozenset()))
+    extra = tokens.scopes_of(row) - allowed
+    if extra:
+        raise ApiError(
+            "UNAUTHENTICATED",
+            "令牌权限超出所属账号当前角色",
+            hint="账号被降级后旧令牌需重新签发；多出的 scope：" + ", ".join(sorted(extra)),
+        )
 
 
 def get_principal(request: Request, session: Session = Depends(get_session)) -> Principal:
@@ -203,6 +244,7 @@ def get_principal(request: Request, session: Session = Depends(get_session)) -> 
                 "令牌无效、已撤销或已过期",
                 hint="在「API 令牌」页重新签发；确认 Bearer 后没有多余空格",
             )
+        _check_token_owner(session, row)
         tokens.touch(session, row)
         return Principal("token", row.name, tokens.scopes_of(row), token_id=row.id)
 

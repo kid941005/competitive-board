@@ -37,9 +37,14 @@ DATASHEET_DIR = DATA_DIR / "datasheets"
 def database_url() -> str:
     url = os.getenv("DATABASE_URL", "").strip()
     if url:
-        # 兼容 SQLAlchemy 的 postgres:// 简写
-        if url.startswith("postgres://"):
-            url = url.replace("postgres://", "postgresql+psycopg://", 1)
+        # 镜像里只装了 psycopg3（requirements.txt: psycopg[binary]），
+        # 而 SQLAlchemy 遇到裸 postgres:// / postgresql:// 会去找默认驱动 psycopg2，
+        # 于是启动即 ModuleNotFoundError。两种旧写法都归一成显式 +psycopg。
+        # 已经带 +driver 的（如 postgresql+asyncpg://）保持原样，sqlite 也不碰。
+        for legacy in ("postgres://", "postgresql://"):
+            if url.startswith(legacy):
+                url = "postgresql+psycopg://" + url[len(legacy):]
+                break
         return url
     return f"sqlite:///{(DATA_DIR / 'ciboard.db').as_posix()}"
 
@@ -62,6 +67,11 @@ SHEET_MAX_UNCOMPRESSED_BYTES = env_int(
     "CIB_SHEET_MAX_UNCOMPRESSED_BYTES", 100 * 1024 * 1024,
     minimum=1024 * 1024, maximum=1024 * 1024 * 1024,
 )
+
+# 反向代理信任列表（逗号分隔的 IP / CIDR）。与 backend/docker-entrypoint.sh 传给
+# uvicorn 的 --forwarded-allow-ips 同源：非空才读取 X-Forwarded-For / X-Real-IP。
+# 为空时一律按直连处理 —— 伪造的转发头不会影响限流与日志（P1-4）。
+FORWARDED_ALLOW_IPS = os.getenv("CIB_FORWARDED_ALLOW_IPS", "").strip()
 
 # HTTPS 部署时必须置 1，否则会话 Cookie 会在明文链路上传输
 COOKIE_SECURE = os.getenv("CIB_COOKIE_SECURE", "0").strip().lower() in ("1", "true", "on", "yes")

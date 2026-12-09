@@ -10,7 +10,11 @@ PY_BIN="${CIB_PYTHON:-python}"
 
 # ── 1. 等 PostgreSQL 就绪 ──────────────────────────────────────────────────
 # 不依赖外部 wait-for-it 脚本，直接用应用的 engine 探测，失败重试 30 次（约 60 秒）。
-if [[ "${DATABASE_URL:-}" == postgresql* ]]; then
+# 判据要覆盖三种写法：postgres://（SQLAlchemy 旧简写）、postgresql://（裸写），
+# 以及 config.database_url() 归一后的 postgresql+psycopg://。sqlite 不以 postgres 开头，
+# 不会被误判，示例数据与 CMD 分支保持原样。
+if [[ "${DATABASE_URL:-}" == postgres://* || "${DATABASE_URL:-}" == postgresql://* \
+    || "${DATABASE_URL:-}" == postgresql+psycopg://* ]]; then
   log "检测到 PostgreSQL，等待就绪…"
   "$PY_BIN" - <<'PY'
 import sys

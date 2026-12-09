@@ -46,6 +46,7 @@ def create_token(
     name: str,
     scopes: str | list[str] | None = "read",
     created_by: str | None = None,
+    owner_user_id: int | None = None,
     expires_days: int | None = None,
 ) -> tuple[str, ApiToken]:
     """返回 (明文令牌, 记录)。明文只在此刻可见，之后无法再取回。"""
@@ -59,6 +60,7 @@ def create_token(
         token_hash=_hash(secret),
         scopes=normalize_scopes(scopes),
         created_by=created_by,
+        owner_user_id=owner_user_id,
         expires_at=(
             datetime.now(timezone.utc) + timedelta(days=expires_days) if expires_days else None
         ),
@@ -120,6 +122,37 @@ def revoke(session: Session, token_id: int) -> bool:
     session.add(row)
     session.flush()
     return True
+
+
+def revoke_all_for_user(session: Session, user_id: int) -> int:
+    """吊销某账号名下的全部有效令牌。返回实际吊销条数。
+
+    账号停用 / 降级 / 改密时调用：令牌没有归属字段之前，这三件事只踢会话，
+    手里带着 admin scope 的令牌可以一直用到手工吊销（P1-3）。
+    """
+    rows = session.exec(
+        select(ApiToken).where(
+            ApiToken.owner_user_id == user_id, ApiToken.revoked_at.is_(None)
+        )
+    ).all()
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        row.revoked_at = now
+        session.add(row)
+    if rows:
+        session.flush()
+    return len(rows)
+
+
+def tokens_of_user(session: Session, user_id: int) -> list[ApiToken]:
+    """某账号名下仍然有效的令牌（管理面展示用）。"""
+    return list(
+        session.exec(
+            select(ApiToken).where(
+                ApiToken.owner_user_id == user_id, ApiToken.revoked_at.is_(None)
+            )
+        ).all()
+    )
 
 
 def list_tokens(session: Session) -> list[ApiToken]:

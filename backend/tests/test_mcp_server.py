@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -364,6 +365,67 @@ def test_stdio_survives_bad_input():
     assert lines[1]["result"] == {}, "坏消息之后必须还能继续服务"
 
 
+# ── 异常隔离（serve 主循环）────────────────────────────────────────────────
+def test_serve_turns_tool_crash_into_internal_error():
+    """工具抛异常不能让进程死掉：客户端只看到 EOF 时，既不知道是哪条请求也没法重试。
+
+    这里直接换掉 handle()：真实工具里的 KeyError / TypeError 是最常见的一类，
+    协议层要把它降级成 JSON-RPC -32603，而不是把栈吐到 stdout。
+    """
+    class _Boom(cib_mcp.McpServer):
+        def handle(self, message):
+            raise KeyError("secret-token-in-args")
+
+    stdin = io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "ping"}) + "\n")
+    stdout = io.StringIO()
+    code = cib_mcp.serve(_Boom(cib_mcp.Api("http://127.0.0.1:1", TOKEN, timeout=2)), stdin, stdout)
+
+    assert code == 0, "serve 应当正常返回而不是抛出去"
+    lines = [json.loads(x) for x in stdout.getvalue().splitlines() if x.strip()]
+    assert len(lines) == 1, lines
+    assert lines[0]["error"]["code"] == -32603, lines[0]
+    assert lines[0]["id"] == 1, "id 必须原样带回，客户端才知道是哪条请求失败"
+    # 文案不能回显参数/堆栈：请求体里可能带令牌
+    assert "secret-token-in-args" not in json.dumps(lines[0], ensure_ascii=False)
+
+
+def test_serve_keeps_serving_after_tool_crash():
+    """一次崩溃之后必须还能处理下一条请求 —— 否则 MCP 客户端整轮会话都废了。"""
+    calls = []
+
+    class _HalfBroken(cib_mcp.McpServer):
+        def handle(self, message):
+            calls.append(message.get("method"))
+            if message.get("method") == "tools/call":
+                raise RuntimeError("boom")
+            return cib_mcp._result(message.get("id"), {})
+
+    stdin = io.StringIO("\n".join(json.dumps(m) for m in (
+        {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_context"}},
+        {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+    )) + "\n")
+    stdout = io.StringIO()
+    cib_mcp.serve(_HalfBroken(cib_mcp.Api("http://127.0.0.1:1", TOKEN, timeout=2)), stdin, stdout)
+
+    lines = [json.loads(x) for x in stdout.getvalue().splitlines() if x.strip()]
+    assert [x["id"] for x in lines] == [1, 2], lines
+    assert lines[0]["error"]["code"] == -32603
+    assert lines[1]["result"] == {}, "崩溃之后下一条请求必须照常处理"
+    assert calls == ["tools/call", "ping"]
+
+
+def test_serve_does_not_answer_notifications_that_crash():
+    """通知（没有 id）即使抛错也不该回响应 —— 规范里通知没有响应位。"""
+    class _Boom(cib_mcp.McpServer):
+        def handle(self, message):
+            raise RuntimeError("boom")
+
+    stdin = io.StringIO(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
+    stdout = io.StringIO()
+    cib_mcp.serve(_Boom(cib_mcp.Api("http://127.0.0.1:1", TOKEN, timeout=2)), stdin, stdout)
+    assert stdout.getvalue() == ""
+
+
 # ── 运行器 ─────────────────────────────────────────────────────────────────
 ORDER = [
     test_manifest_maps_to_input_schema,
@@ -386,6 +448,9 @@ ORDER = [
     test_unreachable_host_is_reported_clearly,
     test_stdio_end_to_end,
     test_stdio_survives_bad_input,
+    test_serve_turns_tool_crash_into_internal_error,
+    test_serve_keeps_serving_after_tool_crash,
+    test_serve_does_not_answer_notifications_that_crash,
 ]
 
 

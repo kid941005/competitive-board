@@ -168,6 +168,10 @@ class User(SQLModel, table=True):
     password_hash: str
     role: str = Field(default="viewer", index=True, description="admin / viewer")
     is_active: bool = Field(default=True, description="停用后无法登录，会话立即失效")
+    must_change_password: bool = Field(
+        default=False,
+        description="下次登录必须先改密码（初始管理员 / 管理员重置密码后）",
+    )
     created_at: datetime = Field(default_factory=utcnow)
     created_by: str | None = None
     last_login_at: datetime | None = None
@@ -218,6 +222,12 @@ class ApiToken(SQLModel, table=True):
     token_hash: str = Field(unique=True, description="sha256(secret)")
     scopes: str = Field(default="read", description="逗号分隔：read/write/ingest/admin")
     created_by: str | None = None
+    owner_user_id: int | None = Field(
+        default=None,
+        foreign_key="users.id",
+        index=True,
+        description="归属账号：账号停用 / 降级 / 改密时随账号一并吊销",
+    )
     created_at: datetime = Field(default_factory=utcnow)
     last_used_at: datetime | None = None
     expires_at: datetime | None = None

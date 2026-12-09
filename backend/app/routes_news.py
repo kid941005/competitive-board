@@ -19,6 +19,7 @@ from sqlmodel import Session, select
 from . import audit, auth, news, news_clip, news_link, news_sources, settings_store
 from .auth import P_VIEW, P_WRITE
 from .db import get_session
+from .egress import EgressBlocked, safe_outbound_url
 from .models import AuthSession, Entity, NewsItem, NewsSource, User
 from .sanitize import safe_url
 from .web_shared import _ctx, _perm, _perm_user, _redirect, _rid, templates
@@ -98,6 +99,25 @@ def news_items(
     )
 
 
+def _go_redirect(target: str | None) -> RedirectResponse:
+    """「原文」跳转的最后一道闸：目标必须是公网 http(s)，否则不 302。
+
+    校验失败时回看板给一句中性提示：既不把内网地址/端口写进 Location，也不把
+    拒绝原因告诉用户（原因本身就是信息）。
+    """
+    safe = safe_url(target)
+    if not safe:
+        return _redirect("/news", "这条消息没有可用的原文地址", "err")
+    try:
+        outbound = safe_outbound_url(safe)
+    except EgressBlocked:
+        news.log.warning(
+            "原文地址未通过出站校验，已取消跳转", extra={"event": "news_go_blocked"}
+        )
+        return _redirect("/news", "原文地址不可访问，已停止跳转", "err")
+    return RedirectResponse(outbound, status_code=302)
+
+
 @router.get("/news/item/{item_id}/go")
 def news_item_go(
     item_id: int,
@@ -108,12 +128,13 @@ def news_item_go(
 
     没解析过的现解析（约 1~3 秒）再 302，结果写回 real_url 供下次直接用；
     解析失败退回原链接，不让按钮变成死链（至少还能在浏览器里手动点开）。
+    跳转目标统一走 _go_redirect：只允许公网 http(s)，内网地址一律不 302。
     """
     item = session.get(NewsItem, item_id)
     if item is None:
         return _redirect("/news", "这条消息已不存在", "err")
     if item.real_url:
-        return RedirectResponse(safe_url(item.real_url) or "/news", status_code=302)
+        return _go_redirect(item.real_url)
     fallback = item.url or ""
     try:
         # 网络解析放在写锁之外：viewer 点一次原文不该把全站写入堵十几秒
@@ -127,7 +148,7 @@ def news_item_go(
         # 此时 item.real_url 仍是 None，不能靠它判断有没有改动。
         with news._write_lock():
             session.commit()
-    return RedirectResponse(safe_url(target) or "/news", status_code=302)
+    return _go_redirect(target)
 
 
 @router.post("/news/refresh")
@@ -338,6 +359,12 @@ def _parse_form(
         return None, "地址必须是 http(s) 链接"
     if len(clean_url) > URL_LIMIT:
         return None, f"地址不能超过 {URL_LIMIT} 个字符"
+    try:
+        # 保存时就挡内网地址：抓取时 egress 也会挡，但源列表里不该出现内部地址，
+        # 更不该让「先保存、再点抓取」变成一次对内网服务的探测。
+        safe_outbound_url(clean_url)
+    except EgressBlocked:
+        return None, "地址不允许访问（只支持公网 http(s) 地址）"
     clean_lang = (lang or "zh").strip()
     if clean_lang not in LANGS:
         return None, "语言只能是中文或英文"

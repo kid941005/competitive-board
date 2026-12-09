@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
+import socket
 import sys
 import tempfile
 from pathlib import Path
@@ -19,7 +21,8 @@ os.environ["CIB_ADMIN_PASSWORD"] = "admin-pass-123"
 os.environ.pop("DATABASE_URL", None)
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import auth, news, news_clip
+import pytest
+from app import auth, egress, news, news_clip
 from app.db import engine, init_db
 from app.main import app
 from app.models import NewsItem, NewsSource, User
@@ -212,9 +215,77 @@ def test_admin_page_marks_manual_source_readonly():
     assert "手工补录源 · 没有 feed 地址，不参与自动抓取" in page.text
 
 
+# ── 离线：clip_many 的出站预校验会解析域名，测试里一律打桩 ──────────────────
+PUBLIC = "93.184.216.34"
+_DNS = {
+    "example.com": [PUBLIC],
+    "localhost": ["127.0.0.1"],
+    "intranet.example": ["10.1.2.3"],
+}
+
+
+def _fake_getaddrinfo(host, port, *args, **kwargs):
+    if host not in _DNS:
+        raise OSError("离线打桩：未登记的主机名")
+    rows = []
+    for ip in _DNS[host]:
+        address = ipaddress.ip_address(ip)
+        if address.version == 4:
+            rows.append((socket.AF_INET, socket.SOCK_STREAM, 6, "", (ip, port)))
+        else:
+            rows.append((socket.AF_INET6, socket.SOCK_STREAM, 6, "", (ip, port, 0, 0)))
+    return rows
+
+
+@pytest.fixture(autouse=True)
+def _offline_dns(monkeypatch):
+    """默认谁都不解析；用例自己登记域名，绝不碰真实 DNS。"""
+    monkeypatch.setattr(egress.socket, "getaddrinfo", _fake_getaddrinfo)
+
+
+def test_clip_many_skips_internal_links_without_fetching():
+    init_db()
+
+    def fetch(_target, **_kw):
+        raise AssertionError("内网链接不该发起抓取")
+
+    with Session(engine) as session:
+        report = news_clip.clip_many(
+            session,
+            [
+                "http://127.0.0.1:8080/admin",
+                "http://169.254.169.254/latest/meta-data/",
+            ],
+            fetch=fetch,
+        )
+    assert report["added"] == 0
+    assert len(report["failed"]) == 2
+    # 中性文案：不把内网地址/端口/拒绝原因回显给用户
+    assert all(item["error"] == "地址不允许访问" for item in report["failed"])
+    for item in report["failed"]:
+        assert "127.0.0.1" not in item["error"]
+        assert "169.254" not in item["error"]
+
+
+def test_clip_many_skips_hostname_resolving_to_private():
+    init_db()
+
+    def fetch(_target, **_kw):
+        raise AssertionError("解析到内网的域名不该发起抓取")
+
+    with Session(engine) as session:
+        report = news_clip.clip_many(
+            session, ["https://intranet.example/wiki", "https://localhost/admin"], fetch=fetch
+        )
+    assert report["added"] == 0
+    assert len(report["failed"]) == 2
+    assert all("地址不允许访问" in item["error"] for item in report["failed"])
+
+
 if __name__ == "__main__":
-    for name, func in sorted(globals().items()):
-        if name.startswith("test_") and callable(func):
-            func()
-            print(f"PASS {name}")
+    with patch("app.egress.socket.getaddrinfo", _fake_getaddrinfo):
+        for name, func in sorted(globals().items()):
+            if name.startswith("test_") and callable(func):
+                func()
+                print(f"PASS {name}")
     print("all clip tests passed")

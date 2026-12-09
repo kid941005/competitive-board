@@ -115,6 +115,6 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="application/json" id="productIndex">{{ product_index | safe }}</script>
+<script type="application/json" id="productIndex" nonce="{{ request.state.csp_nonce | default('', true) }}">{{ product_index | safe }}</script>
 <script src="/static/datasheet.js?v={{ asset_v }}" defer></script>
 {% endblock %}

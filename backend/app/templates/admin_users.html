@@ -104,6 +104,12 @@
               </button>
             </form>
 
+            <form method="post" action="/admin/tokens/user/{{ u.id }}/revoke" class="inlinerow"
+                  data-confirm="吊销 {{ u.username }} 名下全部 API 令牌？调用方会立刻收到 401。">
+              <input type="hidden" name="_csrf" value="{{ csrf }}">
+              <button type="submit" class="link danger">吊销令牌</button>
+            </form>
+
             <details class="pwdreset">
               <summary class="link">重置密码</summary>
               <form method="post" action="/admin/users/{{ u.id }}/password" class="inlinerow">

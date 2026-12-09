@@ -29,7 +29,7 @@ from . import audit, news_sources, range_pair
 from .models import Adoption, NewsItem, NewsSource, Product, ProductSpec, SpecMetric
 
 # 当前代码期望的表结构版本。加一版就在这里改一个数字，并在 MIGRATIONS 末尾追加一步。
-CURRENT_SCHEMA_VERSION = 12
+CURRENT_SCHEMA_VERSION = 13
 
 _VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -855,6 +855,46 @@ def _v7_idempotency_fingerprint(session: Session) -> None:
     )
 
 
+def _add_column(conn, table: str, column: str, sqlite_ddl: str, pg_ddl: str) -> None:
+    """幂等补列：SQLite 的 ALTER TABLE 不支持 IF NOT EXISTS，先查 PRAGMA。"""
+    if conn.dialect.name == "sqlite":
+        columns = {
+            row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})").fetchall()
+        }
+        if column in columns:
+            return
+        conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {sqlite_ddl}")
+        return
+    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {pg_ddl}")
+
+
+def _v13_credential_lifecycle(session: Session) -> None:
+    """凭据闭环：User.must_change_password + ApiToken.owner_user_id。
+
+    - must_change_password：初始管理员密码不再进启动日志（改为一次性文件），
+      登录后强制改密；没有这个字段，那条路径就永远不闭环。
+    - owner_user_id：令牌挂到账号上，账号停用 / 降级 / 改密时一并吊销（P1-3）。
+      历史令牌按 created_by 用户名回填：用户名唯一，能对上的就是同一个人。
+    """
+    conn = session.connection()
+    _add_column(
+        conn, "users", "must_change_password",
+        "must_change_password BOOLEAN NOT NULL DEFAULT 0",
+        "must_change_password BOOLEAN NOT NULL DEFAULT FALSE",
+    )
+    _add_column(
+        conn, "api_tokens", "owner_user_id", "owner_user_id INTEGER", "owner_user_id INTEGER"
+    )
+    conn.exec_driver_sql(
+        "CREATE INDEX IF NOT EXISTS ix_api_tokens_owner_user_id ON api_tokens (owner_user_id)"
+    )
+    conn.exec_driver_sql(
+        "UPDATE api_tokens SET owner_user_id = ("
+        "  SELECT users.id FROM users WHERE users.username = api_tokens.created_by"
+        ") WHERE owner_user_id IS NULL AND created_by IS NOT NULL"
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline（建表由 create_all 完成）", _v1_baseline),
     Migration(2, "型号与参数加唯一索引（先合并存量重复）", _v2_unique_indexes),
@@ -868,6 +908,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(10, "消息源按名称/归一化地址去重并加名称唯一索引", _dedupe_news_sources),
     Migration(11, "市场消息：Google News 同标题去重", _v11_news_title_dedupe),
     Migration(12, "市场消息：全源同标题去重", _v12_news_title_dedupe),
+    Migration(13, "凭据闭环：强制改密标记 + 令牌归属账号（停止/降级/改密一并吊销）",
+              _v13_credential_lifecycle),
 )
 
 

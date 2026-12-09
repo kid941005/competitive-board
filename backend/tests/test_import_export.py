@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import os
 import re
@@ -29,7 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from _wide import wide_csv, wide_headers
 from app.db import engine, init_db
 from app.main import app
-from app.models import Entity, Product, ProductSpec, SpecMetric
+from app.models import Adoption, Entity, Product, ProductSpec, SpecMetric
 from app.seed import seed
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
@@ -43,7 +44,11 @@ def _client() -> TestClient:
     if _state.get("client"):
         return _state["client"]  # type: ignore[return-value]
     init_db()
-    seed(force=True)
+    if not _state.get("seeded"):
+        # 只在首次播种：seed(force=True) 会逐表 DELETE，而采用记录挂在客户实体上，
+        # 同一进程里重复调用会直接撞外键（CI 每文件独立进程，这里是防手滑全量跑）。
+        seed(force=True)
+        _state["seeded"] = True
     c = TestClient(app)
     c.__enter__()
     r = c.post("/login", data={"username": "admin", "password": "AdminPass123"},
@@ -334,8 +339,8 @@ def test_import_errors_are_capped():
 
 
 # ── 全量备份导出 ───────────────────────────────────────────────────────────
-def test_export_all_has_three_sheets_and_is_reimportable():
-    """「导出全部」= 备份包：参数宽表 + 参数明细 + 客户采用。
+def test_export_all_has_all_sheets_and_is_reimportable():
+    """「导出全部」= 备份包：业务数据 + 账号 / 令牌 / 系统参数 / 审计 + 说明。
 
     最关键的一条是**能再导入**：导出后不改一行，重新导进去应当「无变化」，
     否则这份备份就只是看起来像备份。
@@ -344,7 +349,8 @@ def test_export_all_has_three_sheets_and_is_reimportable():
     r = c.get("/export-all.xlsx")
     assert r.status_code == 200, r.text[:200]
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["参数导入", "参数明细", "客户采用", "说明"], wb.sheetnames
+    assert wb.sheetnames == ["参数导入", "参数明细", "客户采用",
+                             "账户", "API令牌", "系统参数", "审计", "说明"], wb.sheetnames
 
     ws = wb["参数导入"]
     assert [x.value for x in ws[1]][:5] == ["企业名称", "产品型号", "产品类别", "流量L/min", "静压Pa"]
@@ -502,11 +508,131 @@ def test_reimport_keeps_annotated_condition():
         assert sp.condition == annotated, sp.condition
 
 
+# ── 多工作表 / 客户采用回灌 ───────────────────────────────────────────────
+def _workbook(sheets: dict[str, list[list]]) -> bytes:
+    wb = Workbook()
+    wb.remove(wb.active)
+    for name, rows in sheets.items():
+        ws = wb.create_sheet(name)
+        for row in rows:
+            ws.append(row)
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()
+
+
+def _product_ids(company: str, model: str) -> tuple[int, int]:
+    with Session(engine) as s:
+        ent = s.exec(select(Entity).where(Entity.name == company)).first()
+        if ent is None:
+            ent = Entity(kind="competitor", name=company)
+            s.add(ent)
+            s.commit()
+            s.refresh(ent)
+        prod = s.exec(select(Product).where(Product.model == model)).first()
+        if prod is None:
+            prod = Product(entity_id=ent.id, model=model, category="pump_air")
+            s.add(prod)
+            s.commit()
+            s.refresh(prod)
+        return ent.id, prod.id
+
+
+def test_import_reads_adoption_sheet_and_ignores_other_sheets():
+    """备份包是多工作表的：宽表照旧导入，「客户采用」回灌，其余表跳过。
+
+    表头行不在第一行、第一张表还是「说明」时也得认出来 —— 备份文件的表序是
+    导出决定的，导入不该依赖「第一个工作表一定是宽表」。
+    """
+    c = _client()
+    company, model = "多表回灌公司", "MULTI-ADOPT-1"
+    data = _workbook({
+        "说明": [["全量备份", ""], ["生成时间", "2026-01-01 00:00"]],
+        # 宽表里一行若全是指标空格会被当作「什么都没公开」静默跳过，
+        # 所以这里给一个流量值，确保型号真的被建出来。
+        "参数导入": [WIDE_HEAD,
+                     [company, model, "压电气泵", 0.42] + [""] * (len(WIDE_HEAD) - 4)],
+        "客户采用": [["客户", "产品型号", "所属公司", "状态", "年份", "备注"],
+                     ["多表客户甲", model, company, "量产", 2024, "多表回灌"]],
+        "友商官网索引": [["公司", "网址"], [company, "https://example.com/x"]],
+    })
+    rep = _post(c, "multi.xlsx", data,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert rep["errors"] == [], rep["errors"]
+    assert rep["created_products"] == 1, rep
+    assert len(rep["adoptions_added"]) == 1, rep["adoptions_added"]
+
+    with Session(engine) as s:
+        prod = s.exec(select(Product).where(Product.model == model)).first()
+        rows = s.exec(select(Adoption).where(Adoption.product_id == prod.id)).all()
+    assert len(rows) == 1, rows
+    assert rows[0].status == "mass_production" and rows[0].year == 2024
+    assert rows[0].note == "多表回灌", rows[0].note
+
+
+def test_adoption_sheet_survives_export_round_trip():
+    """备份导出 → 原样导入，采用记录的状态 / 年份 / 备注要一字不差地回来。
+
+    采用记录若退化回「传闻」，恢复后的客户进度看起来就像全丢了；
+    而且同一份备份再导一次必须是一条也不写（幂等）。
+    """
+    c = _client()
+    company, model = "采用往返公司", "ADOPT-RT-1"
+    _, prod_id = _product_ids(company, model)
+    with Session(engine) as s:
+        cust = Entity(kind="customer", name="采用往返客户")
+        s.add(cust)
+        s.commit()
+        s.refresh(cust)
+        s.add(Adoption(customer_id=cust.id, product_id=prod_id,
+                       status="mass_production", year=2024, note="备份回灌"))
+        s.commit()
+
+    r = c.get("/export-all.xlsx")
+    assert r.status_code == 200, r.text[:200]
+    wb = load_workbook(io.BytesIO(r.content))
+    ws = wb["客户采用"]
+    head = [x.value for x in ws[1]]
+    assert head[:6] == ["客户", "产品型号", "所属公司", "状态", "年份", "备注"], head
+
+    # 模拟灾难：采用记录没了，只剩这份备份
+    with Session(engine) as s:
+        for row in s.exec(select(Adoption).where(Adoption.product_id == prod_id)).all():
+            s.delete(row)
+        s.commit()
+
+    rep = _post(c, "backup.xlsx", r.content,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert rep["errors"] == [], rep["errors"]
+    assert len(rep["adoptions_added"]) == 1, rep["adoptions_added"]
+
+    with Session(engine) as s:
+        rows = s.exec(select(Adoption).where(Adoption.product_id == prod_id)).all()
+        cust = s.exec(select(Entity).where(Entity.name == "采用往返客户")).first()
+    assert len(rows) == 1 and rows[0].customer_id == cust.id, rows
+    assert rows[0].status == "mass_production", rows[0].status
+    assert rows[0].year == 2024 and rows[0].note == "备份回灌", (rows[0].year, rows[0].note)
+
+    # 幂等：同一份备份再导一次，采用记录不重复写
+    again = _post(c, "backup.xlsx", r.content,
+                  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    assert again["adoptions_added"] == [], again["adoptions_added"]
+    with Session(engine) as s:
+        assert len(s.exec(select(Adoption).where(Adoption.product_id == prod_id)).all()) == 1
+
+
 # ── 运行器 ─────────────────────────────────────────────────────────────────
 def main() -> int:
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
     failed = 0
+    skipped = 0
     for name, fn in tests:
+        # 带参数的用例要 pytest fixture（monkeypatch 等），自跑模式跑不了就跳过，
+        # 不能让一条 pytest 专属的用例把整个 python tests/xxx.py 弄成红。
+        if inspect.signature(fn).parameters:
+            skipped += 1
+            print(f"  SKIP  {name}（需要 pytest fixture）")
+            continue
         try:
             fn()
             print(f"  PASS  {name}")
@@ -516,7 +642,8 @@ def main() -> int:
         except Exception as e:
             failed += 1
             print(f"  ERROR {name}  {type(e).__name__}: {e}")
-    print(f"\n{len(tests) - failed}/{len(tests)} passed")
+    print(f"\n{len(tests) - failed - skipped}/{len(tests) - skipped} passed"
+          + (f"，{skipped} 条需要 pytest 运行" if skipped else ""))
     return 1 if failed else 0
 
 

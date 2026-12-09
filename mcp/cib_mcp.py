@@ -36,12 +36,13 @@ import math
 import os
 import re
 import sys
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 
 SERVER_NAME = "competitive-board"
-SERVER_VERSION = "1.8.9"
+SERVER_VERSION = "1.9.0"
 
 # 支持的协议版本，新的在前。客户端请求哪个就回哪个，都不认时回最新的。
 SUPPORTED_PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
@@ -469,7 +470,17 @@ def serve(server: McpServer, stdin, stdout) -> int:
             stdout.flush()
             continue
 
-        response = server.handle(message)
+        try:
+            response = server.handle(message)
+        except Exception as exc:
+            # 最糟的失败模式是「客户端只看到 EOF」：既不知道是哪条请求，也没法重试。
+            # 这里降级成 JSON-RPC 内部错误后继续读下一行；正文只给异常类型，
+            # 堆栈与参数（可能含令牌）只写 stderr，不进协议消息。
+            log(f"{message.get('method')!r} 处理异常：{type(exc).__name__}: {exc}")
+            traceback.print_exc(file=sys.stderr)
+            response = None if "id" not in message else _error(
+                message.get("id"), -32603, f"服务端内部错误（{type(exc).__name__}）"
+            )
         if response is not None:
             stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
             stdout.flush()

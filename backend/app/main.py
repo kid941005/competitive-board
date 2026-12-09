@@ -49,6 +49,7 @@ from . import (
     news,
     news_link,
     news_sources,
+    security_headers,
     settings_store,
 )
 from .db import engine, init_db
@@ -99,14 +100,23 @@ async def lifespan(_app: FastAPI):
     if seeded:
         log.info("预置 %d 个内置消息源", seeded, extra={"event": "news_seed"})
     if bootstrap:
-        # 只在此打印一次。请立即登录后修改密码。
-        admin_name, generated = bootstrap
-        log.warning(
-            "已创建初始管理员：%s；初始密码：%s；登录后请立刻在「账号管理」里修改密码。",
-            admin_name,
-            generated,
-            extra={"event": "bootstrap_admin"},
-        )
+        # 密码本身不进日志（docker logs / journald / 日志平台会留存数月）。
+        admin_name, password_file = bootstrap
+        if password_file is None:
+            # 密码来自 CIB_ADMIN_PASSWORD：运维自己定的，不落文件、不强制改密
+            log.info(
+                "已创建初始管理员：%s（密码取自 CIB_ADMIN_PASSWORD）。",
+                admin_name,
+                extra={"event": "bootstrap_admin"},
+            )
+        else:
+            # 随机密码写在数据目录的 0600 文件里，首次登录后强制改密
+            log.warning(
+                "已创建初始管理员：%s；初始密码已写入 %s（权限 0600），首次登录后必须修改密码。",
+                admin_name,
+                password_file,
+                extra={"event": "bootstrap_admin"},
+            )
     # 存量消息里 Google News 的跳转链接在后台逐条换成原文地址（不阻塞启动）
     news_link.backfill_async()
     # 定时抓取放在后台任务里：抓 20 个源要几十秒，不能卡住启动和健康检查
@@ -118,9 +128,11 @@ async def lifespan(_app: FastAPI):
         await news.stop_scheduler(scheduler)
 
 
-app = FastAPI(title="竞品情报看板", version="1.8.9", lifespan=lifespan)
+app = FastAPI(title="竞品情报看板", version="1.9.0", lifespan=lifespan)
 # 请求 ID + 结构化访问日志（必须在路由与异常处理器之前安装）
 logging_setup.install(app)
+# 安全响应头：CSP（含内联脚本 nonce）、X-Frame-Options、nosniff、Referrer-Policy、HSTS
+security_headers.install(app)
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
 # 机器调用接口面（AI / 脚本）。独立命名空间，旧路由一条未动。
 app.include_router(api_v1.router)
@@ -177,6 +189,29 @@ def _error_back(request: Request) -> str:
     except ValueError:
         return "/news"
     return _safe_next(ref)
+
+
+@app.exception_handler(auth.PasswordChangeRequired)
+async def _on_password_change_required(request: Request, _exc: auth.PasswordChangeRequired):
+    """被要求改密的账号：页面带去改密页，机器接口回 403。
+
+    只跳转不改状态：改密页本身在 auth 的白名单里，改完 must_change_password
+    落库，下一个请求就正常了。
+    """
+    if _is_api_v1(request.url.path):
+        return JSONResponse(
+            {
+                "ok": False,
+                "error": {
+                    "code": "PASSWORD_CHANGE_REQUIRED",
+                    "message": "需要先修改密码",
+                    "hint": "请先登录网页并在 /account/password 设置新密码。",
+                },
+                "meta": {"request_id": getattr(request.state, "request_id", None)},
+            },
+            status_code=403,
+        )
+    return RedirectResponse("/account/password", status_code=303)
 
 
 @app.exception_handler(api_v1.ApiError)

@@ -10,6 +10,8 @@
 - **抓不到发布时间就用抓取时间**：时间线要能倒序，宁可时间偏晚，
   也不要一条消息沉到最底部看不见（与 RSS 抓取口径一致）。
 - **不碰任何登录态 / 微信协议**：只抓公开可访问的 HTML 页面，合规风险最低。
+- **不抓内网**：链接先过 egress 的出站校验（只允许公网 http(s)），再看页面，
+  避免「补录一条链接」变成对内部资产的一次探测。
 """
 
 from __future__ import annotations
@@ -20,13 +22,19 @@ import re
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 from typing import Any, Callable
-from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 
 from sqlalchemy import func
 from sqlmodel import Session, select
 
+from .egress import (
+    BLOCKED_MESSAGE,
+    EgressBlocked,
+    EgressError,
+    fetch_bytes,
+    header_charset,
+    safe_outbound_url,
+)
 from .models import NewsItem, NewsSource, utcnow
 from .news_fetch import (
     SUMMARY_LIMIT,
@@ -71,27 +79,23 @@ def _fetch_html(url: str, *, timeout: float = PER_URL_TIMEOUT) -> str:
     if any(ch.isspace() for ch in url):
         # 从微信/文档里复制链接常带不可见空白，直接告诉用户比抛 URLError 好懂
         raise ClipError("链接里有空格或换行，请去掉后再试")
-    request = Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        },
-    )
     try:
-        with urlopen(request, timeout=timeout) as response:
-            body = response.read(PAGE_MAX_BYTES + 1)
-            charset = response.headers.get_content_charset()
-    except HTTPError as exc:
-        raise ClipError(f"抓取失败：HTTP {exc.code}") from exc
-    except URLError as exc:
-        raise ClipError(f"抓取失败：{exc.reason}") from exc
-    except (TimeoutError, OSError) as exc:
-        raise ClipError(f"抓取失败：{exc}") from exc
-    if len(body) > PAGE_MAX_BYTES:
-        raise ClipError(f"页面超过 {PAGE_MAX_BYTES // (1024 * 1024)} MB，跳过")
-    return _decode(body, charset)
+        # 出站校验、重定向逐跳复验、体积截断都在 egress 里做：这里拿到的只会是
+        # 公网 http(s) 的字节，内网地址在建立连接之前就被挡下了。
+        response = fetch_bytes(
+            url,
+            timeout=timeout,
+            max_bytes=PAGE_MAX_BYTES,
+            headers={
+                "User-Agent": USER_AGENT,
+                "Accept": "text/html,application/xhtml+xml",
+                "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+            },
+        )
+    except EgressError as exc:
+        # 统一转成 ClipError 进补录结果的「失败」列表；消息是中性文案
+        raise ClipError(str(exc)) from exc
+    return _decode(response.body, header_charset(response.headers))
 
 
 # ── 从 HTML 里提取字段 ──────────────────────────────────────────────────────
@@ -299,6 +303,13 @@ def clip_many(
             report["failed"].append(
                 {"url": text[:60] + "…", "error": f"链接超过 {URL_LIMIT} 个字符"}
             )
+            continue
+        try:
+            # 先判地址能不能出站：内网/回环/云元数据地址连抓都不抓，直接记失败。
+            # 这样批量补录不会对内部资产发起探测，失败文案里也不含内网细节。
+            safe_outbound_url(text)
+        except EgressBlocked:
+            report["failed"].append({"url": text[:80], "error": BLOCKED_MESSAGE})
             continue
         key = _dedupe_key(text)
         if key in seen:

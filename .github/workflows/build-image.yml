@@ -185,3 +185,88 @@ jobs:
             echo ""
             echo "拉取：\`docker pull ${{ env.IMAGE }}:${{ steps.ver.outputs.version }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # 镜像冒烟：构建成功 ≠ 可用。依赖缺失（psycopg2 那个坑）、入口脚本写错、
+  # /healthz 改名、安全响应头中间件没生效 —— 这些都只在「真的把镜像跑起来」时才暴露。
+  # 只在会构建镜像的事件上跑（PR 不推镜像，没有可拉的东西）。
+  smoke:
+    name: 镜像冒烟
+    needs: build
+    # needs.build.result 判一下：自定义 if 会绕过默认的「上游失败则跳过」
+    if: needs.build.result == 'success' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 起容器并等 /healthz
+        run: |
+          # -e：docker run 失败要立刻停（否则后面 60 秒都在轮询一个不存在的容器）
+          set -euo pipefail
+          IMAGE="${{ env.IMAGE }}:${VERSION}"
+          echo "冒烟镜像：$IMAGE"
+          docker run -d --name cib-smoke -p 127.0.0.1:8000:8000 "$IMAGE"
+          # 轮询上限 60 秒（30 次 × 2 秒）：首次启动要建表、灌示例数据，
+          # 固定 sleep 在慢机器上会假红，在快机器上又白等。
+          ready=0
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 3 http://127.0.0.1:8000/healthz -o /tmp/healthz.json; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::/healthz 60 秒内未就绪"
+            exit 1
+          fi
+          cat /tmp/healthz.json
+          # 断言 ok==true，且 version 与镜像标签一致（标签就是 build job 解出的版本）。
+          # 镜像构建参数与 app.version 脱节时，这里会先红，而不是等用户看到旧页面才发现。
+          VERSION="$VERSION" python3 - <<'PY'
+          import json, os, re, sys
+
+          body = json.load(open("/tmp/healthz.json", encoding="utf-8"))
+          print("healthz =", body)
+          if body.get("ok") is not True:
+              sys.exit("healthz 的 ok 不是 true")
+          tag = os.environ["VERSION"]
+          # 只有发布标签才断言版本一致：workflow_dispatch 允许填任意标签
+          # （如 hotfix-试跑），那时 app.version 与标签本来就不是一回事，
+          # 硬断言只会制造一次假红、再被人手动绕过 —— 那还不如只对发布标签严格。
+          if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", tag):
+              if body.get("version") != tag:
+                  sys.exit(f"版本不一致：/healthz={body.get('version')} 镜像标签={tag}")
+          else:
+              print(f"标签 {tag!r} 不是发布版本号，跳过版本一致性断言")
+          PY
+
+      - name: 安全响应头
+        # ⚠️ 依赖 app 的 security_headers 中间件：X-Content-Type-Options / X-Frame-Options
+        # 由它统一加（本次 P1 与 smoke 同时落地）。若先合入本 job 而中间件还没进，
+        # 这里会红 —— 那正是「头没加」的实情，不要为过 CI 放宽断言或临时改 main.py。
+        run: |
+          set -euo pipefail
+          headers=$(curl -sS -I http://127.0.0.1:8000/login)
+          printf '%s\n' "$headers"
+          grep -qi '^x-content-type-options:[[:space:]]*nosniff' <<<"$headers" \
+            || { echo "::error::/login 缺少 X-Content-Type-Options: nosniff"; exit 1; }
+          grep -qi '^x-frame-options:' <<<"$headers" \
+            || { echo "::error::/login 缺少 X-Frame-Options"; exit 1; }
+
+      - name: 失败时输出日志并清理
+        # always()：前面任何一步红了都要先把容器日志捞出来再删，
+        # 否则 runner 回收后只剩一句「healthz 未就绪」，查不出原因。
+        if: always()
+        run: |
+          if [ "${{ job.status }}" != "success" ]; then
+            echo "::group::docker logs cib-smoke"
+            docker logs cib-smoke || true
+            echo "::endgroup::"
+          fi
+          docker rm -f cib-smoke || true

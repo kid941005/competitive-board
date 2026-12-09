@@ -11,7 +11,7 @@
   {% if csrf is defined and csrf %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
   {# 主题要在首个样式表之前定下来，否则深色用户会先看到一帧白底（FOUC）。
      这里只读 localStorage 并把解析结果写到 <html data-theme>，具体切换在 theme.js。 #}
-  <script>
+  <script nonce="{{ request.state.csp_nonce | default('', true) }}">
     (function () {
       try {
         var pref = localStorage.getItem("cib-theme") || "auto";

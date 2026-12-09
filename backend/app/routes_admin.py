@@ -206,10 +206,10 @@ def admin_set_role(
             "old": auth.ROLE_LABEL.get(old_role, old_role),
             "new": auth.ROLE_LABEL[role],
         }],
-        note="调整角色，非管理员会话已失效", request_id=_rid(),
+        note="调整角色，该账号的会话与 API 令牌一并失效", request_id=_rid(),
     )
     if role != "admin":
-        auth.revoke_user_sessions(session, target.id)  # type: ignore[arg-type]
+        auth.revoke_user_credentials(session, target.id)  # type: ignore[arg-type]
     session.commit()
     return _redirect("/admin/users", f"{target.username} 的角色已改为 {auth.ROLE_LABEL[role]}")
 
@@ -240,10 +240,11 @@ def admin_toggle_user(
             "old": "启用" if was_active else "停用",
             "new": "停用" if was_active else "启用",
         }],
-        note="停用后其会话立即失效" if was_active else "重新启用账号", request_id=_rid(),
+        note="停用后其会话与 API 令牌立即失效" if was_active else "重新启用账号",
+        request_id=_rid(),
     )
     if not target.is_active:
-        auth.revoke_user_sessions(session, target.id)  # type: ignore[arg-type]
+        auth.revoke_user_credentials(session, target.id)  # type: ignore[arg-type]
     session.commit()
     state = "启用" if target.is_active else "停用"
     return _redirect("/admin/users", f"{target.username} 已{state}")
@@ -265,16 +266,19 @@ def admin_reset_password(
         return _redirect("/admin/users", problem, "err")
 
     target.password_hash = auth.hash_password(password)
+    # 重置出来的临时密码同样要求首次登录就改掉
+    target.must_change_password = True
     session.add(target)
     audit.record(
         session, actor=actor.username, action="update", object_type="user",
         object_id=target.id, label=target.username,
         changes=[{"field": "密码", "old": "（已设置）", "new": "（已重置）"}],
-        note="重置密码，该账号全部会话已失效", request_id=_rid(),
+        note="重置密码，该账号全部会话与 API 令牌已失效，下次登录须改密", request_id=_rid(),
     )
-    auth.revoke_user_sessions(session, target.id)  # type: ignore[arg-type]
+    auth.revoke_user_credentials(session, target.id)  # type: ignore[arg-type]
     session.commit()
-    return _redirect("/admin/users", f"{target.username} 的密码已重置，其会话已全部失效")
+    state = "其会话与 API 令牌已全部失效，首次登录须修改密码"
+    return _redirect("/admin/users", f"{target.username} 的密码已重置，{state}")
 
 
 # ── 管理员：API 令牌（给 AI / 脚本）──────────────────────────────────────
@@ -343,7 +347,7 @@ async def admin_tokens_create(
     # 明文只在这里出现一次：不写日志、不进 URL（避免被访问日志收集）
     raw, row = tokens.create_token(
         session, name=name, scopes=scopes,
-        created_by=user.username, expires_days=days or None,
+        created_by=user.username, owner_user_id=user.id, expires_days=days or None,
     )
     audit.record(
         session, actor=user.username, action="create", object_type="token",
@@ -358,6 +362,30 @@ async def admin_tokens_create(
         new_token=raw, new_token_name=name,
         ok=f"已签发「{name}」，请立刻复制保存",
     )
+
+
+@router.post("/admin/tokens/user/{uid}/revoke", response_class=HTMLResponse)
+def admin_tokens_revoke_user(
+    uid: int,
+    _csrf: None = Depends(auth.verify_csrf),
+    actor: User = Depends(_perm_user(P_USERS)),
+    session: Session = Depends(get_session),
+):
+    """按账号吊销全部令牌：换人、离职、怀疑泄露时的「一键收回」。"""
+    target = session.get(User, uid)
+    if target is None:
+        return _redirect("/admin/users", "账号不存在", "err")
+    count = tokens.revoke_all_for_user(session, uid)
+    audit.record(
+        session, actor=actor.username, action="update", object_type="token",
+        object_id=uid, label=target.username,
+        changes=[{"field": "吊销令牌", "old": None, "new": f"{count} 个"}],
+        note="按账号吊销全部 API 令牌", request_id=_rid(),
+    )
+    session.commit()
+    if not count:
+        return _redirect("/admin/users", f"{target.username} 名下没有有效令牌")
+    return _redirect("/admin/users", f"已吊销 {target.username} 名下 {count} 个令牌")
 
 
 @router.post("/admin/tokens/{token_id}/revoke")

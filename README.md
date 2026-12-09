@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.8.9**（2026-12-09）。本版新增**流畅模式**：液态玻璃层的 backdrop-filter 在无 GPU / 软件渲染的设备上会把列表滚动拖到 10fps 左右；现在 glass.js 会识别软件渲染器（SwiftShader / llvmpipe / WARP 等）或首屏滚动持续低帧，自动关闭毛玻璃与固定背景、保留边框圆角，滚动回到 60fps，顶栏闪电按钮可随时手动切换。有 GPU 的设备默认保持完整玻璃，页面路由与 `/api/v1` 接口无破坏性变化。
-> 变更明细见 [v1.8.9 发布说明](docs/releases/v1.8.9.md)。
+> 当前版本 **v1.9.0**（2026-12-09）。本版是**安全加固版**：把对抗性审计排出的九项 P1 一次修完 —— 出站抓取统一走 SSRF 闸门（补录、RSS、原文跳转三条路都拦内网）、XML 解析整篇拒 DTD / 外部实体、API 令牌挂到账号上（停用 / 降级 / 改密即失效）、登录限流不再能被用来锁死全站、初始管理员密码不再进日志（写入 0600 文件并强制改密）、全站安全响应头（CSP 含每请求 nonce、拒绝被 iframe 嵌入）、备份补齐账号 / 令牌 / 系统参数并附恢复脚本、CI 增加镜像冒烟、MCP server 异常隔离。页面与 `/api/v1` 的调用方式不变，唯二的行为变化（令牌随账号失效、被要求改密的账号调接口返回 403）见发布说明。
+> 变更明细见 [v1.9.0 发布说明](docs/releases/v1.9.0.md)。
 
 ## 界面预览
 
@@ -61,10 +61,10 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.8.9
+  ghcr.io/kid941005/competitive-board:1.9.0
 ```
 
-镜像公开可拉，无需登录。首次启动的初始管理员密码在 `docker compose logs app`（或 `docker logs competitive-board`）里。
+镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
 更多部署方式见 [Docker 部署](#docker-部署)。
 
 ### 默认是空库
@@ -93,18 +93,16 @@ python -m uvicorn app.main:app --reload --port 8000
 
 打开 <http://127.0.0.1:8000/>（默认落地「市场消息」，未登录会先跳到登录页）。
 
-首次启动若库里没有任何管理员，会自动创建一个，密码打印在启动日志里：
+首次启动若库里没有任何管理员，会自动创建一个，**随机密码写进数据目录的一次性文件**（不再打印到日志）：
 
 ```
-==============================================================
-  已创建初始管理员：admin
-  初始密码：xxxxxxxxxxxx
-  登录后请立刻在「账号管理」里修改密码。
-==============================================================
+  backend/data/.bootstrap-token      # 权限 0600，一行：账号<TAB>密码
 ```
+
+用文件里的密码登录后，页面会**强制你先改密码**，改完这个文件自动删除。原实现把明文密码打进启动日志（`docker logs` / `journald` / 日志平台留存数月），拿到日志的人等于拿到管理员 —— 这条路径已封掉。
 
 也可显式指定：`CIB_ADMIN_PASSWORD=你的密码`。密码需 ≥10 位且同时包含字母与数字，
-不合规会拒绝启动，而不是静默降级成弱口令。
+不合规会拒绝启动，而不是静默降级成弱口令；显式配置的密码不进日志、不写文件、不强制改密。
 
 默认使用 SQLite（`backend/data/ciboard.db`），无需任何外部依赖。切换 PostgreSQL 只需设 `DATABASE_URL`：
 
@@ -460,18 +458,44 @@ SQLite 同一时刻只允许一个写事务，所以抓取链路刻意把网络 
 
 ### 导出全部（备份）
 
-对比页工具栏和「产品管理」页都有 **「导出全部（备份）」** → `/export-all.xlsx`。与上面那份的区别是范围而不是格式：那个只导当前选中的几个型号（是报表），这个不管选择状态，把库里所有数据倒出来（是备份）。四个工作表：
+对比页工具栏和「产品管理」页都有 **「导出全部（备份）」** → `/export-all.xlsx`。与上面那份的区别是范围而不是格式：那个只导当前选中的几个型号（是报表），这个不管选择状态，把库里所有数据倒出来（是备份）。八张工作表：
 
 | 工作表 | 内容 | 用途 |
 |---|---|---|
 | 参数导入 | 一行一个型号的宽表，与导入模板同形 | **可直接再导入**，所以它同时是备份包与迁移包 |
 | 参数明细 | 一行一个「型号 × 指标」：单位 / 测试条件 / 来源链接 / 置信度 / 复核状态 / 更新时间 | 核对与追责；宽表看不出的东西都在这里 |
-| 客户采用 | 客户 / 型号 / 所属公司 / 状态 / 年份 / 备注 | 采用关系备份 |
-| 说明 | 生成时间、条目数、口径说明、不含什么 | 防止半年后拿到文件不知道是什么 |
+| 客户采用 | 客户 / 型号 / 所属公司 / 状态 / 年份 / 备注 | 采用关系备份；导入时按客户 + 型号回灌，状态与年份原样 |
+| 账户 | 用户名 / 显示名 / 角色 / 是否启用 / 口令哈希 / 创建时间 | 灾难恢复后原密码能直接登录，不必给全员重设 |
+| API令牌 | 名称 / 令牌前缀 / 令牌哈希 / 权限范围 / 所有者 / 创建、过期、吊销时间 | 恢复后脚本与 AI 调用不用全部重签 |
+| 系统参数 | 只含**改过默认值**的项：配置项 / 值 / 更新时间 / 修改人 | 设置不会悄悄回到出厂值 |
+| 审计 | 最近 5000 条：时间 / 操作人 / 动作 / 对象 / 变更 / 备注 | 追溯用；超出上限时「说明」页写明截断，恢复不回灌 |
+| 说明 | 生成时间、条目数、口径说明、机密提示 | 防止半年后拿到文件不知道是什么 |
 
 数值按**列头单位**导出（流量按 L/min、压力按 Pa），再导入时由 `importer` 换算回系统口径（流量 mL/min、压力 kPa），往返不漂 —— 测试里有一条专门断言「导出后原样再导入 = 零写入」。
 
-**不含**：登录账号、API 令牌、变更日志、系统参数。这些不属于业务数据，账号与令牌请另行保管。
+账号与令牌**只导哈希**：文件里没有一条能直接拿去登录或调用的明文；但口令哈希可被离线爆破，**这个文件属于机密，请按机密件保管**。
+
+### 恢复备份
+
+一份备份要恢复成「能用的系统」需要两步 —— 脚本恢复账号 / 令牌 / 系统参数（业务数据不在这一步），导入页恢复公司 / 型号 / 参数 / 客户采用。只做一步：要么能登录但库里没型号，要么有型号但没人能登录。
+
+```bash
+# 1. 先看计划，不写库
+.venv/Scripts/python.exe scripts/restore_backup.py --input competitive-board-backup-20260101-1200.xlsx --dry-run
+# 2. 确认无误后真正恢复（去掉 --dry-run；值冲突时才加 --overwrite）
+.venv/Scripts/python.exe scripts/restore_backup.py --input competitive-board-backup-20260101-1200.xlsx
+```
+
+然后打开 `/import`，选同一个文件导入：里面的「参数导入」「客户采用」会被识别并回灌，其余工作表（账户 / API令牌 / 系统参数 / 审计 / 说明）按未知表忽略。
+
+脚本的规则（怕的就是「恢复一次把现有数据搞坏」）：
+
+- **按 username / 令牌前缀 / 配置项幂等**：不存在才新增；已存在且值相同 → 跳过；值不同 → 默认跳过并标「冲突未改」，加 `--overwrite` 才覆盖。
+- **只增不删**：不会删除任何账号、令牌或设置；恢复前请自己确认目标库。
+- **`--dry-run` 只打印计划**（新增 / 覆盖 / 跳过 / 冲突 / 失败），一行不写。
+- **审计不回灌**：备份里的审计表只供追溯，恢复后从当前库重新记。
+- 脚本读写 `CIB_DATA_DIR` 指向的数据目录；在本机跑就指向 `backend/data`，在容器里用 `docker compose exec` 指到数据卷。
+- 每个动作都会打印中文摘要（例如 `账户 新增 1 / 跳过 1`），有失败项时退出码为 1，方便写进运维脚本。
 
 ---
 
@@ -864,15 +888,15 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.8.9`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.9.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.8.9` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.9.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
 ```bash
 docker compose up -d
-docker compose logs -f app      # 首次启动的初始管理员密码在这里
+docker compose logs -f app      # 日志给出初始密码文件（.bootstrap-token）的路径
 ```
 
 打开 <http://127.0.0.1:8000/>（默认落地市场消息看板）。数据落在命名卷 `competitive-board-data`（SQLite + 上传的规格书）。
@@ -887,10 +911,11 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 ### 方式三：compose + PostgreSQL（团队共用 / 数据量上来后）
 
-不用 .env。把 `docker-compose.pg.yml` 里三处 `ciboard-change-me` 一起改成你自己的密码，
-建议用 `openssl rand -base64 24` 生成：
+口令不再写死在文件里，改成通过环境变量 `POSTGRES_PASSWORD` 提供（compose 变量插值，未设置时 `up` 直接报
+`required variable ... is missing a value` 并拒绝启动，不会静默退回某个默认口令）。建议用 `openssl rand -base64 24` 生成：
 
 ```bash
+export POSTGRES_PASSWORD="$(openssl rand -base64 24)"
 docker compose -f docker-compose.yml -f docker-compose.pg.yml up -d
 ```
 
@@ -909,19 +934,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.8.9
+  ghcr.io/kid941005/competitive-board:1.9.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.8.9 -t competitive-board:1.8.9 ./backend
+docker build --build-arg APP_VERSION=1.9.0 -t competitive-board:1.9.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.8.9
+  competitive-board:1.9.0
 ```
 
 ### 配置项在哪改
@@ -932,13 +957,13 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.8.9` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.9.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
 | `CIB_SEED_DEMO` | `0` | 设为 `1` 才灌压电示例公司/型号；默认 `0` 是空库 |
 | `CIB_ADMIN_USER` | `admin` | 初始管理员账号（仅当库里无管理员时生效） |
-| `CIB_ADMIN_PASSWORD` | 空 | 留空则随机生成并打印到日志：`docker compose logs app \| grep 初始密码` |
+| `CIB_ADMIN_PASSWORD` | 空 | 留空则随机生成并写入 `<数据目录>/.bootstrap-token`（0600），首次登录强制改密；显式设置则不落文件、不强制改密 |
 | `CIB_SESSION_HOURS` | `12` | 会话有效期（小时），运行期可在系统设置里改 |
 | `CIB_COOKIE_SECURE` | `0` | HTTPS 部署必须改 `1`，否则 Cookie 会明文传输 |
 | `CIB_MAX_COMPARE` | `8` | 单页最多对比型号数的初始默认 |
@@ -951,7 +976,7 @@ docker run -d --name competitive-board \
 | `CIB_IDEMPOTENCY_DAYS` `*` | `30` | API 幂等记录保留天数，启动时清理过期记录 |
 | `CIB_FORWARDED_ALLOW_IPS` `*` | 空 | 仅部署在可信反向代理后时设置代理地址；为空不信任 X-Forwarded-For |
 | `DATABASE_URL` | 未设 | 不设即 SQLite。启用 PG 时由 `docker-compose.pg.yml` 叠加注入 |
-| `POSTGRES_PASSWORD` | `ciboard-change-me` | 仅 PG，在 `docker-compose.pg.yml` 里改；该文件有两处要一起改（`DATABASE_URL` 与 `POSTGRES_PASSWORD`） |
+| `POSTGRES_PASSWORD` | 无默认（必填） | 仅 PG。compose 变量插值读 shell 环境或同目录 `.env`；未设置时拒绝启动 |
 
 `deploy/` 目录是「新闻动态流」的规划稿，**不参与看板部署**。那一份仍然用变量加自己的 `.env.example` —— 它要填一堆第三方服务凭据，不适合写死。
 
@@ -975,6 +1000,9 @@ docker run --rm -v competitive-board-data:/data -v "$PWD":/backup alpine \
 # PostgreSQL
 docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
   pg_dump -U ciboard -d ciboard | gzip > cb-$(date +%F).sql.gz
+
+# 从 Excel 备份恢复账号 / API 令牌 / 系统参数（业务数据走导入页，见「恢复备份」）
+.venv/Scripts/python.exe scripts/restore_backup.py --input cb-backup-2026-01-01.xlsx
 ```
 
 ### 三个要注意的点
@@ -996,8 +1024,8 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
    bash scripts/fix-data-perms.sh --apply   # 执行 + 重启 + 等健康检查
    ```
 2. **端口默认只绑 `127.0.0.1`。** 对外访问请加反向代理并启用 HTTPS。应用自带登录与双角色权限
-   （见上文「账号与权限」），但仍不建议直接暴露公网：初始管理员密码会打印在容器日志里，
-   第一次登录后务必先改掉。
+   （见上文「账号与权限」），但仍不建议直接暴露公网：初始管理员密码在数据卷内的 `.bootstrap-token`（0600，
+   首次登录强制改密后即删除）。
 3. **`--workers` 固定为 1。** SQLite 写入与规格书落盘都在进程内，多 worker 会争锁。切到 PostgreSQL 后可自行调大，但需确认上传文件落盘路径共享。
 
 ### 与 `deploy/` 的关系
@@ -1011,7 +1039,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.8.9`（[发布说明](docs/releases/v1.8.9.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.9.0`（[发布说明](docs/releases/v1.9.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1023,7 +1051,8 @@ pip install -r requirements-dev.txt   # 额外装 httpx，生产镜像不需要
 python tests/test_compare.py          # 20 项：对比逻辑与 CSV 导入
 python tests/test_datasheet.py        # 25 项：规格书识别（含单位跨界、别名边界、PDF 页数与文本解析上限）
 python tests/test_datasheet_import.py # 13 项：规格书导入建档（新公司/新型号/三类拦截、解析失败/资源上限）
-python tests/test_import_export.py    # 22 项：宽表导入、液泵列映射、公司名括注归并、官方链接回填、温度范围往返、口径标注不被覆盖、报错封顶、损坏/超限文件拒绝、全量备份导出（含往返）
+python tests/test_import_export.py    # 24 项：宽表导入、液泵列映射、公司名括注归并、官方链接回填、温度范围往返、口径标注不被覆盖、报错封顶、损坏/超限文件拒绝、全量备份导出（含往返）、多工作表识别与客户采用回灌
+python tests/test_backup_restore.py   #  6 项：备份含账号/令牌哈希/系统参数/审计、按 username/前缀/键幂等恢复、--dry-run 不写库、重复恢复幂等、--overwrite 才覆盖、采用表往返
 python tests/test_product_edit.py     # 13 项：产品编辑、三类防护、公司列表口径
 python tests/test_api_v1.py           # 35 项：令牌鉴权、幂等、dry-run、ETag、批量回执、单位换算、来源网址、删除清理、公司括注归一
 python tests/test_news_push.py        #  8 项：Agent 推送（推送源、utm 去重、只读 403、非法 URL、dry-run、幂等重放、未知公司、guid 去重）
@@ -1118,7 +1147,7 @@ backend/
 │   ├── units.py          单位归一的唯一真相源（维度 / 因子 / 电压口径归一）
 │   ├── importer.py       Excel / CSV 导入（宽表，一行一个型号；列头单位换算）+ 模板生成
 │   ├── adoptions.py      客户采用关系的共用逻辑（按名字找客户、文本批量落库）
-│   ├── backup.py         全量备份导出（参数宽表 + 参数明细 + 客户采用）
+│   ├── backup.py         全量备份导出（业务三表 + 账户 / API令牌 / 系统参数 / 审计 + 说明）
 │   ├── api_v1.py         机器调用接口面（信封 / 令牌 / 幂等 / dry-run / tools）
 │   ├── search.py         检索约定：归一 / LIKE 转义 / 多词 AND / 命中字段
 │   ├── tokens.py         API 令牌签发与校验（只存 sha256）
@@ -1153,10 +1182,11 @@ backend/
 │                         test_datadir / test_empty_startup / test_user_profile
 │                         test_mcp_server（测 mcp/ 那一层，走真实 stdio + 假 API）
 │                         test_entity_meta / test_ui_contract / test_news / test_news_clip
-│                         test_news_fetch / test_audit_fixes / test_theme / test_logging
+│                         test_backup_restore / test_news_fetch / test_audit_fixes / test_theme / test_logging
 │                         test_liquid_glass / test_news_push / test_news_company_sources
 │                         js/test_datasheet_ui.js（Node + 最小 DOM 桩，无需浏览器）
 ├── tools/                make_sample_datasheet.py（生成合成规格书，用于验证识别链路）
+├── scripts/              restore_backup.py（从备份 xlsx 恢复账号 / 令牌 / 系统参数）；align-entity-meta.py
 ├── requirements.txt
 └── Dockerfile
 docker-compose.yml        默认编排：拉 ghcr 镜像 + SQLite

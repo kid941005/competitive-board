@@ -32,6 +32,9 @@ services:
     # 注意：不要换成官方 postgres:16 镜像，否则 CREATE EXTENSION vector 会失败。
     logging: *default-logging
     environment:
+      # PG 变量只在这里定义：下面 api 的 DATABASE_URL 复用同一组变量（POSTGRES_USER / POSTGRES_DB /
+      # POSTGRES_PASSWORD），改一处两边自动一致，不会出现「库名改了连接串没改」的错配。
+      # 口令是必填变量（:? 语法）：没提供时 compose 直接拒绝启动，而不是用空口令跑起来。
       POSTGRES_DB: ${POSTGRES_DB:-ciboard}
       POSTGRES_USER: ${POSTGRES_USER:-ciboard}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
@@ -167,8 +170,8 @@ services:
       context: ../backend
       dockerfile: Dockerfile
       args:
-        APP_VERSION: ${CIB_IMAGE_TAG:-1.8.9}
-    image: ghcr.io/kid941005/competitive-board:${CIB_IMAGE_TAG:-1.8.9}
+        APP_VERSION: ${CIB_IMAGE_TAG:-1.9.0}
+    image: ghcr.io/kid941005/competitive-board:${CIB_IMAGE_TAG:-1.9.0}
     profiles: ["app"]
     restart: unless-stopped
     logging: *default-logging
@@ -196,6 +199,16 @@ services:
       - apidata:/app/data
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
+    # 健康检查打 /healthz（不鉴权、带版本号）：进程活着 ≠ 页面能打开 ——
+    # 建表失败、数据库连不上时只有这里能看出来。节奏与 Dockerfile 的 HEALTHCHECK 一致，
+    # 显式写在 compose 里，`docker compose ps` 和 depends_on 才能拿到容器健康状态。
+    # start_period 20s 给足首次建表与灌示例数据的时间，避免刚起就被判死。
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     # 定时采集必须单实例。若扩容，改用 PG advisory lock 选主，不要简单加副本。
     deploy:
       replicas: 1
