@@ -119,6 +119,36 @@ def test_glass_script_is_served():
     assert "lg-mx" in r.text
 
 
+def test_glass_performance_mode_is_wired():
+    """流畅模式必须能从模板、CSS、脚本三处完整走通。
+
+    回归背景：无 GPU/软件渲染时 60 个 backdrop-filter 面把 /news 滚动
+    打到 12fps；data-glass="lite" 需要模板按钮、CSS 覆盖与 glass.js 的
+    自动检测同时存在，缺一处就会静默退化成完整玻璃。
+    """
+    c = _boot()
+    html = c.get("/news").text
+    assert 'id="glassToggle"' in html, "顶栏必须提供流畅模式开关"
+    assert "cib-glass" in html, "base.html 必须按已存偏好预设 data-glass"
+    assert "glassToggle" in html
+
+    css = (Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css").read_text(encoding="utf-8")
+    assert ':root[data-glass="lite"]' in css, "liquid-glass.css 缺少流畅模式选择器"
+    assert "backdrop-filter: none !important" in css, "流畅模式必须关闭 backdrop-filter"
+    assert "background-attachment: scroll !important" in css, "流畅模式必须取消固定背景"
+    assert ".glass-toggle" in css, "缺少开关按钮样式"
+
+    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "glass.js").read_text(encoding="utf-8")
+    for needle in (
+        "cib-glass",
+        "glassToggle",
+        "WEBGL_debug_renderer_info",
+        "swiftshader",
+        "requestAnimationFrame",
+    ):
+        assert needle in js, f"glass.js 缺少 {needle}"
+
+
 if __name__ == "__main__":
     failed = 0
     for fn in (
@@ -127,6 +157,7 @@ if __name__ == "__main__":
         test_wide_nav_stays_single_line_without_absolute_placeholder,
         test_glass_css_is_served,
         test_glass_script_is_served,
+        test_glass_performance_mode_is_wired,
     ):
         try:
             fn(); print(f"  PASS  {fn.__name__}")

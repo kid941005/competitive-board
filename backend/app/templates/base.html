@@ -20,6 +20,13 @@
         // auto 交给 CSS 的 prefers-color-scheme 媒体查询：无 JS 也能跟随系统
         el.setAttribute("data-theme", pref);
         el.setAttribute("data-theme-pref", pref);
+        // 玻璃层：先按已存偏好定一次，避免完整玻璃先闪一帧；
+        // auto 由 glass.js 检测软件渲染/滚动帧率后决定。
+        var g = "full";
+        var gp = localStorage.getItem("cib-glass");
+        if (gp === "lite") g = "lite";
+        else if (gp !== "full" && sessionStorage.getItem("cib-glass-auto") === "lite") g = "lite";
+        el.setAttribute("data-glass", g);
       } catch (e) {
         document.documentElement.setAttribute("data-theme", "light");
       }

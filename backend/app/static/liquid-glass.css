@@ -808,3 +808,109 @@ body:has(.topbar)::before {
     border-radius: 16px;
   }
 }
+
+/* ── 流畅模式（v1.8.9） ───────────────────────────────────────────
+ * 软件渲染（无 GPU / 关闭硬件加速）下大面积 backdrop-filter 会把
+ * /news 滚动从 59fps 打到 12fps。data-glass="lite" 时关掉所有毛玻璃
+ * 与固定背景，表面退成接近不透明；边框、圆角、阴影与高光仍在，
+ * 观感仍是同一套玻璃设计，只是不再实时采样背景。
+ * 由 glass.js 在检测到软件渲染器或首屏滚动持续低帧时自动开启，
+ * 也可用顶栏的闪电按钮手动切换（localStorage: cib-glass）。
+ */
+:root[data-glass="lite"] {
+  --lg-lite-bg: rgba(255, 255, 255, .92);
+}
+:root[data-theme="dark"][data-glass="lite"] {
+  --lg-lite-bg: rgba(24, 30, 44, .94);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="auto"][data-glass="lite"] {
+    --lg-lite-bg: rgba(24, 30, 44, .94);
+  }
+}
+
+:root[data-glass="lite"] *,
+:root[data-glass="lite"] *::before,
+:root[data-glass="lite"] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+:root[data-glass="lite"] .topbar,
+:root[data-glass="lite"] .mainnav,
+:root[data-glass="lite"] .panel,
+:root[data-glass="lite"] .panel.notes,
+:root[data-glass="lite"] .table-wrap,
+:root[data-glass="lite"] .logincard,
+:root[data-glass="lite"] .empty-state,
+:root[data-glass="lite"] .source-item,
+:root[data-glass="lite"] .news-body,
+:root[data-glass="lite"] .appfoot,
+:root[data-glass="lite"] .popover,
+:root[data-glass="lite"] .btn.ghost,
+:root[data-glass="lite"] .ds-input,
+:root[data-glass="lite"] .ds-select,
+:root[data-glass="lite"] .search,
+:root[data-glass="lite"] .field input,
+:root[data-glass="lite"] .field select,
+:root[data-glass="lite"] .settinginput input,
+:root[data-glass="lite"] .settinginput select,
+:root[data-glass="lite"] .clip-urls,
+:root[data-glass="lite"] .theme-select,
+:root[data-glass="lite"] .rolebadge,
+:root[data-glass="lite"] .picker-toggle,
+:root[data-glass="lite"] .metric-col,
+:root[data-glass="lite"] .flash,
+:root[data-glass="lite"] .chip,
+:root[data-glass="lite"] .tab,
+:root[data-glass="lite"] .glass-toggle,
+:root[data-glass="lite"] input,
+:root[data-glass="lite"] select,
+:root[data-glass="lite"] textarea {
+  background-color: var(--lg-lite-bg) !important;
+}
+
+:root[data-glass="lite"] html,
+:root[data-glass="lite"] body {
+  background-attachment: scroll !important;
+}
+
+:root[data-glass="lite"] body:has(.topbar)::before {
+  filter: none !important;
+  opacity: .45 !important;
+}
+
+/* 顶栏的流畅模式开关：紧凑圆钮，不挤压导航 */
+.glass-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  color: var(--text-2);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.glass-toggle svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+}
+.glass-toggle:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.glass-toggle.on {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.glass-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
