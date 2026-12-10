@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.9.0**（2026-12-09）。本版是**安全加固版**：把对抗性审计排出的九项 P1 一次修完 —— 出站抓取统一走 SSRF 闸门（补录、RSS、原文跳转三条路都拦内网）、XML 解析整篇拒 DTD / 外部实体、API 令牌挂到账号上（停用 / 降级 / 改密即失效）、登录限流不再能被用来锁死全站、初始管理员密码不再进日志（写入 0600 文件并强制改密）、全站安全响应头（CSP 含每请求 nonce、拒绝被 iframe 嵌入）、备份补齐账号 / 令牌 / 系统参数并附恢复脚本、CI 增加镜像冒烟、MCP server 异常隔离。页面与 `/api/v1` 的调用方式不变，唯二的行为变化（令牌随账号失效、被要求改密的账号调接口返回 403）见发布说明。
-> 变更明细见 [v1.9.0 发布说明](docs/releases/v1.9.0.md)。
+> 当前版本 **v1.10.0**（2026-12-10）。本版是**界面改版**：按 [glisse](https://github.com/0kzh/glisse) 的液态玻璃设计语言重做视觉层 —— 一套设计令牌（材质、圆角、控件三档高度 28 / 32 / 40）、磨砂玻璃面板与顶栏、iOS 风格分段控件与开关、表格吸顶表头与吸顶首列、市场消息时间线重排，并补齐手机宽度下的可发现性（对照表横滑提示、主导航边缘渐隐）。功能、数据与 `/api/v1` 的调用方式**完全不变**；玻璃只铺在大面上，软件渲染或手动切「流畅模式」时自动退回近不透明表面，滚动性能不受影响。
+> 变更明细见 [v1.10.0 发布说明](docs/releases/v1.10.0.md)。
 
 ## 界面预览
 
@@ -61,7 +61,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.9.0
+  ghcr.io/kid941005/competitive-board:1.10.0
 ```
 
 镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
@@ -888,9 +888,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.9.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.10.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.9.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.10.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -934,19 +934,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.9.0
+  ghcr.io/kid941005/competitive-board:1.10.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.9.0 -t competitive-board:1.9.0 ./backend
+docker build --build-arg APP_VERSION=1.10.0 -t competitive-board:1.10.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.9.0
+  competitive-board:1.10.0
 ```
 
 ### 配置项在哪改
@@ -957,7 +957,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.9.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.10.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1039,7 +1039,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.9.0`（[发布说明](docs/releases/v1.9.0.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.10.0`（[发布说明](docs/releases/v1.10.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 

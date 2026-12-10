@@ -39,128 +39,109 @@ def test_glass_layer_is_linked_after_app_css():
     app_pos = html.find("/static/app.css")
     glass_pos = html.find("/static/liquid-glass.css")
     assert app_pos >= 0 and glass_pos >= 0, "base.html 必须同时引入 app.css 与 liquid-glass.css"
-    assert app_pos < glass_pos, "液态玻璃层必须排在 app.css 之后，才能覆盖设计令牌"
-    assert 'id="lg-distort"' in html and 'id="lg-distort-soft"' in html, "base.html 必须内联两个折射 SVG defs"
-    assert "/static/glass.js" in html, "base.html 必须引入指针高光脚本"
+    assert app_pos < glass_pos, "材质层必须排在 app.css 之后，才能覆盖设计令牌"
+    assert "/static/glass.js" in html, "base.html 必须引入流畅模式脚本"
+    assert "lg-distort" not in html and "lg-defs" not in html, (
+        "v1.10 起不再内联 SVG 折射滤镜：feDisplacementMap 当 backdrop-filter 会在"
+        "无 GPU 环境把滚动从 60fps 拖到 12fps，材质改由 Glisse 令牌 + blur/saturate 实现"
+    )
 
 
 def test_glass_css_contains_tokens_and_component_overrides():
     css = Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css"
     text = css.read_text(encoding="utf-8")
     for needle in (
-        "--glass-bg:",
+        # 令牌层：替换 app.css 的设计令牌，组件只认这一套
+        "--lg-glass:",
+        "--lg-h-sm:",
+        "--lg-r-xl:",
+        "--lg-wall:",
         ":root[data-theme=\"dark\"]",
-        "--glass-blur:",
-        ".news-body",
-        ".logincard",
-        "@supports not",
-        "prefers-reduced-motion",
-        "@media (max-width: 640px)",
-        "@media (min-width: 1200px)",
-        "max-width: none",
-        ".news-timeline { width: 100%; max-width: none; margin: 0; }",
+        "@media (prefers-color-scheme: dark)",
+        # 材质层：固定壁纸层 + 统一的 blur/saturate 面板
+        "body::before",
+        "backdrop-filter: blur(var(--lg-blur))",
+        # 组件层：胶囊导航、分段控件、iOS 开关、字段玻璃、圆角 chip
+        ".mainnav a {",
+        ".tabs {",
+        ".switch input[type=\"checkbox\"]",
+        ".chip {",
+        "--lg-field-glass",
+        # 时间线与表格的既有几何不能丢
+        ".news-timeline {",
         ".news-day::before",
-        "padding-left: 70px",
+        "10px 70px",
+        ".table-wrap.compare-table",
+        ".panel + .panel",
+        "grid-template-areas: \"meta input\" \"note input\"",
         ".userform > .ds-field",
         ".logfilters > .ds-field",
-        "grid-template-areas: \"meta input\" \"note input\"",
+        # 可访问性与降级
+        "prefers-reduced-motion",
+        "prefers-reduced-transparency",
+        "@supports not",
+        # 响应式宽屏：导航单行
+        "@media (max-width: 640px)",
+        "@media (min-width: 1200px)",
         "@media (min-width: 1600px)",
-        ".panel + .panel { margin-top: 20px; }",
-        ".table-wrap { top: 84px; max-height: calc(100vh - 130px); }",
-        ".table-wrap.compare-table { min-height: min(calc(100vh - 130px), 760px); }",
-        "--lg-refract: url(#lg-distort)",
-        "url(#lg-distort-soft)",
-        "backdrop-filter: blur(var(--glass-blur)) saturate(180%)",
-        "body:has(.topbar)::before",
-        "backdrop-filter: url(#lg-distort) saturate(200%) brightness(1.05)",
-        "backdrop-filter: url(#lg-distort-soft) saturate(190%)",
-        "repeating-linear-gradient(104deg",
-        "radial-gradient(260px circle at var(--lg-mx, 16%)",
-        ".lg-defs",
+        "flex-wrap: nowrap",
+        "max-width: none",
+        # v1.8.9 流畅模式必须保留
+        "data-glass=\"lite\"",
+        "--lg-lite-bg",
+        "background-attachment: scroll",
     ):
-        assert needle in text, f"liquid-glass.css 缺少 {needle}"
-    assert len(text) > 4000, "液态玻璃层不应是空壳"
+        assert needle in text, f"liquid-glass.css 缺少 {needle!r}"
+    assert "url(#lg-distort" not in text, "CSS 不应再引用 SVG 折射滤镜"
+    assert len(text) > 20000, "材质层文件被误清空？"
 
 
 def test_wide_nav_stays_single_line_without_absolute_placeholder():
-    """宽屏导航必须单行，不能再用绝对定位/固定占位宽度换行。
-
-    回归：@media(min-width:1200px) 只改 flex 值却保留 flex-wrap:wrap，
-    1280/1366 时「变更日志/系统设置」会掉到第二行；1600 档用
-    position:absolute + brand max-width:calc(50% - 540px) 遮住问题。
-    """
     css = Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css"
     text = css.read_text(encoding="utf-8")
-    start = text.index("@media (min-width: 1200px) {")
-    mid = text.index("@media (min-width: 1600px) {", start)
-    end = text.index("@media (prefers-reduced-motion", mid)
-    block1200 = text[start:mid]
-    block1600 = text[mid:end]
-    assert "flex-wrap: nowrap" in block1200, ">=1200px 导航必须禁止折行"
-    assert "flex: 1 1 auto" in block1200, ">=1200px 导航应占满品牌与用户区之间的空间"
-    assert "position: absolute" not in block1600, "超宽屏导航不应再用绝对定位占位"
-    assert "calc(50% - 540px)" not in block1600, "品牌区不应保留固定占位宽度"
-    assert "padding-left: 10px" in block1600, ">=1600px 应恢复较宽松的菜单内边距"
+    start = text.find("@media (min-width: 1200px)")
+    assert start >= 0
+    block = text[start:text.find("@media (min-width: 1600px)", start)]
+    assert "flex-wrap: nowrap" in block
+    assert "flex: 1 1 auto" in block
+    wide = text[text.find("@media (min-width: 1600px)"):]
+    assert "position: absolute" not in wide
+    assert "calc(50% - 540px)" not in wide
+    assert "padding-left: 10px" in wide
 
 
-def test_glass_css_is_served():
+def test_glass_script_is_served_and_handles_lite_mode():
     c = _boot()
-    r = c.get("/static/liquid-glass.css")
-    assert r.status_code == 200
-    assert "--glass-bg:" in r.text
-    assert ".topbar" in r.text
-    assert "url(#lg-distort)" in r.text
-
-
-def test_glass_script_is_served():
-    c = _boot()
-    r = c.get("/static/glass.js")
-    assert r.status_code == 200
-    assert "lg-mx" in r.text
-
-
-def test_glass_performance_mode_is_wired():
-    """流畅模式必须能从模板、CSS、脚本三处完整走通。
-
-    回归背景：无 GPU/软件渲染时 60 个 backdrop-filter 面把 /news 滚动
-    打到 12fps；data-glass="lite" 需要模板按钮、CSS 覆盖与 glass.js 的
-    自动检测同时存在，缺一处就会静默退化成完整玻璃。
-    """
-    c = _boot()
-    html = c.get("/news").text
-    assert 'id="glassToggle"' in html, "顶栏必须提供流畅模式开关"
-    assert "cib-glass" in html, "base.html 必须按已存偏好预设 data-glass"
-    assert "glassToggle" in html
-
-    css = (Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css").read_text(encoding="utf-8")
-    assert ':root[data-glass="lite"]' in css, "liquid-glass.css 缺少流畅模式选择器"
-    assert "backdrop-filter: none !important" in css, "流畅模式必须关闭 backdrop-filter"
-    assert "background-attachment: scroll !important" in css, "流畅模式必须取消固定背景"
-    assert ".glass-toggle" in css, "缺少开关按钮样式"
-
-    js = (Path(__file__).resolve().parent.parent / "app" / "static" / "glass.js").read_text(encoding="utf-8")
+    js = c.get("/static/glass.js").text
     for needle in (
         "cib-glass",
         "glassToggle",
         "WEBGL_debug_renderer_info",
         "swiftshader",
+        "setAttribute(\"data-glass\"",
         "requestAnimationFrame",
     ):
-        assert needle in js, f"glass.js 缺少 {needle}"
+        assert needle in js, f"glass.js 缺少 {needle!r}"
+    assert "--lg-mx" not in js, "指针镜面高光已取消，脚本不应再写这些自定义属性"
 
 
-if __name__ == "__main__":
-    failed = 0
-    for fn in (
-        test_glass_layer_is_linked_after_app_css,
-        test_glass_css_contains_tokens_and_component_overrides,
-        test_wide_nav_stays_single_line_without_absolute_placeholder,
-        test_glass_css_is_served,
-        test_glass_script_is_served,
-        test_glass_performance_mode_is_wired,
-    ):
-        try:
-            fn(); print(f"  PASS  {fn.__name__}")
-        except Exception as exc:
-            failed += 1; print(f"  FAIL  {fn.__name__}  {exc}")
-    raise SystemExit(1 if failed else 0)
+def test_lite_mode_disables_every_backdrop_filter():
+    css = Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css"
+    text = css.read_text(encoding="utf-8")
+    start = text.find(":root[data-glass=\"lite\"]")
+    assert start >= 0
+    lite = text[start:]
+    assert "-webkit-backdrop-filter: none !important" in lite
+    assert "backdrop-filter: none !important" in lite
+    for sel in (".table-wrap", ".news-body", ".topbar", ".panel"):
+        assert sel in lite, f"流畅模式必须覆盖 {sel}"
+
+
+def test_reduced_transparency_falls_back_to_solid():
+    css = Path(__file__).resolve().parent.parent / "app" / "static" / "liquid-glass.css"
+    text = css.read_text(encoding="utf-8")
+    start = text.find("prefers-reduced-transparency")
+    assert start >= 0
+    block = text[start:start + 900]
+    assert "backdrop-filter: none" in block
+    assert "background-color: var(--lg-panel-solid)" in block

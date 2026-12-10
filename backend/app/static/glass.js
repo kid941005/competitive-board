@@ -137,38 +137,9 @@
     }
   }
 
-  // ── 指针高光：lite 模式跳过，避免为了几像素高光触发大面积重绘 ──
-  var selector = ".topbar,.panel,.logincard,.news-body,.source-item,.empty-state,.popover";
-  var pending = null, frame = 0;
-
-  function flush() {
-    frame = 0;
-    if (!pending) return;
-    var el = pending.el, x = pending.x, y = pending.y;
-    pending = null;
-    var r = el.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    el.style.setProperty("--lg-mx", ((x - r.left) / r.width * 100).toFixed(1) + "%");
-    el.style.setProperty("--lg-my", ((y - r.top) / r.height * 100).toFixed(1) + "%");
-  }
-
-  document.addEventListener("pointermove", function (e) {
-    if (isLite()) return;
-    if (e.pointerType === "touch" || !e.target || !e.target.closest) return;
-    var el = e.target.closest(selector);
-    if (!el) return;
-    pending = { el: el, x: e.clientX, y: e.clientY };
-    if (!frame) frame = requestAnimationFrame(flush);
-  }, { passive: true });
-
-  document.addEventListener("pointerout", function (e) {
-    if (!e.target || !e.target.closest) return;
-    var el = e.target.closest(selector);
-    if (!el || (e.relatedTarget && el.contains(e.relatedTarget))) return;
-    el.style.removeProperty("--lg-mx");
-    el.style.removeProperty("--lg-my");
-  }, { passive: true });
-
+  // 指针跟随的镜面高光在 Glisse 版界面里已取消（镜面高光改成纯静态的
+  // inset 渐变），省掉每次 pointermove 的样式写入。这里只保留流畅模式的
+  // 检测与切换。
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
 })();
