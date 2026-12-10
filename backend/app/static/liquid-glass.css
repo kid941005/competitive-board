@@ -312,7 +312,7 @@ body::before {
 }
 
 .brand h1 {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.2px;
   white-space: nowrap;
@@ -337,7 +337,7 @@ body::before {
   height: var(--lg-h-sm);
   padding: 0 11px;
   border-radius: 999px;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
   color: var(--text-2);
   text-decoration: none;
@@ -366,7 +366,7 @@ body::before {
 }
 
 .uname {
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text-2);
   max-width: 140px;
   overflow: hidden;
@@ -383,7 +383,7 @@ body::before {
   border: 1px solid var(--lg-edge-col);
   background: var(--lg-glass-clear);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -411,7 +411,7 @@ body::before {
   border: 1px solid var(--lg-edge-col);
   background: var(--lg-glass-clear);
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 14px;
   font-family: var(--font);
   cursor: pointer;
   transition: color var(--lg-dur) var(--lg-ease), border-color var(--lg-dur) var(--lg-ease);
@@ -477,7 +477,7 @@ body::before {
   background: var(--lg-accent-grad);
   color: #fff;
   font-family: var(--font);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 590;
   text-decoration: none;
   white-space: nowrap;
@@ -524,7 +524,7 @@ body::before {
 .btn.sm {
   height: var(--lg-h-sm);
   padding: 0 11px;
-  font-size: 13.5px;
+  font-size: 14.5px;
   border-radius: var(--lg-r-xs);
 }
 
@@ -583,7 +583,7 @@ body::before {
   background: var(--lg-field-glass);
   color: var(--text);
   font-family: var(--font);
-  font-size: 14px;
+  font-size: 15px;
   box-shadow: inset 0 1px 2px var(--lg-field-shade), inset 0 -1px 0 rgba(255, 255, 255, 0.4);
   -webkit-backdrop-filter: blur(16px) saturate(170%);
   backdrop-filter: blur(16px) saturate(170%);
@@ -596,7 +596,7 @@ body::before {
   width: 190px;
   border-radius: 999px;
   padding: 0 12px;
-  font-size: 13.5px;
+  font-size: 14.5px;
 }
 
 .ds-input:focus,
@@ -645,7 +645,7 @@ body::before {
   background: transparent;
   color: var(--text-2);
   font-family: var(--font);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -670,7 +670,7 @@ body::before {
   align-items: center;
   gap: 8px;
   height: var(--lg-h-sm);
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
@@ -728,7 +728,7 @@ body::before {
   background: var(--accent-soft);
   color: var(--accent);
   font-style: normal;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -756,7 +756,7 @@ body::before {
   background: var(--lg-glass);
   color: var(--text-2);
   font-family: var(--font);
-  font-size: 13.5px;
+  font-size: 14.5px;
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -787,7 +787,7 @@ body::before {
 
 .chip em {
   font-style: normal;
-  font-size: 11.5px;
+  font-size: 12.5px;
   color: var(--text-3);
 }
 
@@ -818,7 +818,7 @@ body::before {
 }
 
 .panel-head h2 {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.15px;
   margin: 0;
@@ -826,7 +826,7 @@ body::before {
 
 .hint {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* 表格容器：整块吸附在视口顶部，表头在块内 sticky */
@@ -861,7 +861,7 @@ body::before {
   backdrop-filter: blur(20px) saturate(180%);
   border-bottom: 1px solid var(--line-strong);
   padding: 10px 12px;
-  font-size: 12.5px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--text-2);
@@ -921,7 +921,7 @@ body::before {
 .best-tag {
   border-radius: 5px;
   padding: 1px 5px;
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 
 .table-empty {
@@ -955,7 +955,7 @@ body::before {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
@@ -979,7 +979,7 @@ body::before {
   background: var(--lg-glass);
   color: var(--text-2);
   font-family: var(--font);
-  font-size: 13.5px;
+  font-size: 14.5px;
   cursor: pointer;
   box-shadow: var(--lg-rim);
   transition: border-color var(--lg-dur) var(--lg-ease), color var(--lg-dur) var(--lg-ease);
@@ -1032,7 +1032,7 @@ body::before {
 }
 
 .cat-name {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 620;
   color: var(--text-2);
   letter-spacing: 0.02em;
@@ -1071,7 +1071,7 @@ body::before {
 }
 
 .ent-kind {
-  font-size: 12px;
+  font-size: 13px;
   padding: 2px 7px;
   border-radius: 6px;
   border: 1px solid var(--lg-edge-col);
@@ -1086,13 +1086,13 @@ body::before {
 }
 
 .ent-name {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
 }
 
 .ent-tier {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -1173,14 +1173,14 @@ body::before {
 }
 
 .news-day-date {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 680;
   letter-spacing: -0.2px;
 }
 
 .news-day-count {
   color: var(--text-3);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .news-rail::before {
@@ -1221,7 +1221,7 @@ body::before {
   border-radius: 6px;
   background: transparent;
   color: var(--text-2);
-  font-size: 13px;
+  font-size: 14px;
   text-decoration: none;
   transition: color var(--lg-dur) var(--lg-ease);
 }
@@ -1288,7 +1288,7 @@ body::before {
   background-color: var(--lg-glass-clear);
   box-shadow: none;
   border-color: var(--lg-edge-col);
-  font-size: 12.5px;
+  font-size: 13.5px;
   color: var(--text-3);
 }
 
@@ -1303,7 +1303,7 @@ body::before {
  * ──────────────────────────────────────────────────────────────── */
 .field > span,
 .ds-field > span {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--text-2);
 }
 
@@ -1313,7 +1313,7 @@ body::before {
   border-radius: var(--lg-r-sm);
   background: var(--lg-field-glass);
   color: var(--text-3);
-  font-size: 13.5px;
+  font-size: 14.5px;
 }
 
 .file-drop:hover,
@@ -1492,7 +1492,7 @@ body::before {
   }
 
   .brand h1 {
-    font-size: 16px;
+    font-size: 17px;
   }
 
   .userbox .uname {
@@ -1703,18 +1703,18 @@ body::before {
 }
 
 .panel-head h2 {
-  font-size: 16.5px;
+  font-size: 17.5px;
   font-weight: 680;
   letter-spacing: -0.012em;
 }
 
 .hint {
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 0.005em;
 }
 
 .matrix .metric-col {
-  font-size: 13.5px;
+  font-size: 14.5px;
   color: var(--text-2);
 }
 
@@ -1779,7 +1779,7 @@ html {
 }
 
 .empty-mark {
-  font-size: 35px;
+  font-size: 36px;
   line-height: 1;
   color: var(--accent);
   opacity: 0.6;
@@ -1976,5 +1976,28 @@ html {
   .tab {
     flex: 0 0 auto;
     white-space: nowrap;
+  }
+
+  .tabs {
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 22px), transparent 100%);
+  }
+
+  /* 说明性表格（列说明、宽表规则）不该为了横滑撑到 700px，让文字换行 */
+  .notes .matrix {
+    min-width: 0;
+  }
+
+  .notes .matrix thead th {
+    position: static;
+  }
+
+  /* 已选型号摘要在窄屏给两行，不要中途省略型号名 */
+  .picker-summary {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 }
