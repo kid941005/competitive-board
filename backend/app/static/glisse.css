@@ -1,0 +1,1485 @@
+/*! glisse.css — 竞品看板界面层（v2，按 glisse 设计语言重建）
+ * ---------------------------------------------------------------------------
+ * 设计来源：glisse v1.0.2（MIT）——https://github.com/0kzh/glisse
+ *   · 令牌：src/styles.css 的 :root / [data-theme="dark"] 两组原值，逐条照搬
+ *   · 材质：.lg-glass 的 backdrop-filter 配方、字段材质的五段 rim 阴影、
+ *           filled / destructive 按钮、segmented 轨道与滑块、switch 轨道
+ * 边界：本项目是 FastAPI + Jinja 服务端渲染，不引 React/构建链，因此只移植
+ *   令牌与材质，不移植 glisse 的 canvas 折射（那条路在无 GPU 环境会把滚动
+ *   打到 12fps，见 v1.8.9 的教训）。玻璃只铺在「一屏十几个」的大面上；
+ *   长列表（市场消息卡片）用 --lg-surface 的不透明表面代替 backdrop-filter。
+ * 降级：html[data-glass="lite"]（glass.js 检测软件渲染/掉帧后自动加）→ 全部
+ *   退回 --lg-surface 实心；prefers-reduced-transparency 同理。
+ * ---------------------------------------------------------------------------
+ * 命名的两套变量：
+ *   --lg-*       glisse 的设计令牌，原值，不参与业务语义
+ *   --bg/--surface/... app.css 的旧令牌，这里按 --lg-* 重新映射，
+ *                好让 app.css 里未重写的规则（表格、admin 页）一并换成新皮
+ */
+
+/* ── 1. 令牌层 ──────────────────────────────────────────────────────────── */
+
+:where(:root, [data-theme="light"]) {
+  /* glisse light */
+  --lg-foreground: rgb(0 0 0 / 0.88);
+  --lg-muted: rgb(60 60 67 / 0.6);
+  --lg-glass: rgb(255 255 255 / 0.6);
+  --lg-glass-active: rgb(236 236 240 / 0.85);
+  --lg-glass-clear: rgb(255 255 255 / 0.14);
+  --lg-edge: rgb(0 0 0 / 0.08);
+  --lg-drop: rgb(0 0 0 / 0.06);
+  --lg-selection: rgb(0 0 0 / 0.1);
+  --lg-segment-track: rgb(118 118 128 / 0.12);
+  --lg-segment-thumb: rgb(255 255 255);
+  --lg-segment-label: rgb(0 0 0);
+  --lg-surface: rgb(250 250 252 / 0.86);
+  --lg-surface-edge: rgb(0 0 0 / 0.08);
+  --lg-shadow: rgb(25 25 35 / 0.12);
+  --lg-highlight: rgb(60 60 67 / 0.09);
+  --lg-hover: rgb(0 0 0 / 0.05);
+  --lg-separator: rgb(60 60 67 / 0.15);
+  --lg-destructive: #ff383c;
+  --lg-track: rgb(59 59 66 / 0.3);
+  --lg-on: #34c759;
+  --lg-fill: #0088ff;
+  --lg-ring: rgb(0 0 0 / 0.4);
+  --lg-rim-shine: 0.3;
+  --lg-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* glisse 字段材质 */
+  --lg-field-glass: rgb(252 252 252 / 0.5);
+  --lg-field-glass-active: rgb(236 236 240 / 0.8);
+  --lg-field-saturate: 1.95;
+  --lg-field-gain: 1;
+  --lg-field-shine: 0.5;
+  --lg-field-outline: rgb(0 0 0 / 0.06);
+  --lg-field-shade: rgb(0 0 0 / 0.07);
+  --lg-field-inner: rgb(0 0 0 / 0.018);
+  --lg-placeholder: rgb(0 0 0 / 0.5);
+
+  /* 本项目补充的度量令牌（glisse 文档给出的档位，非新发明） */
+  --lg-control-sm: 28px;
+  --lg-control-md: 32px;
+  --lg-control-lg: 40px;
+  --lg-radius-xs: 9px;
+  --lg-radius-sm: 12px;
+  --lg-radius-md: 16px;
+  --lg-radius-lg: 22px;
+  --lg-radius-pill: 999px;
+  --lg-blur: 16px;
+  --lg-saturate: 1.5;
+  --lg-gain: 1;
+  --lg-wall-1: rgb(0 122 255 / 0.58);
+  --lg-wall-2: rgb(48 209 88 / 0.42);
+  --lg-wall-3: rgb(124 58 237 / 0.5);
+  --lg-wall-base: #d6e1f3;
+
+  /* 旧令牌映射：app.css 及其未重写规则统一吃这套 */
+  color-scheme: light;
+  --bg: var(--lg-wall-base);
+  --surface: var(--lg-surface);
+  --surface-2: color-mix(in srgb, var(--lg-surface) 70%, transparent);
+  --surface-3: color-mix(in srgb, var(--lg-surface) 92%, #fff);
+  --line: color-mix(in srgb, var(--lg-edge) 140%, transparent);
+  --line-strong: rgb(0 0 0 / 0.16);
+  --text: color-mix(in srgb, var(--lg-foreground) 92%, #000);
+  --text-2: color-mix(in srgb, var(--lg-foreground) 68%, transparent);
+  --text-3: var(--lg-muted);
+  --accent: var(--lg-fill);
+  --accent-soft: color-mix(in srgb, var(--lg-fill) 14%, transparent);
+  --best-bg: color-mix(in srgb, var(--lg-on) 16%, transparent);
+  --best-fg: #0a6b3a;
+  --best-line: color-mix(in srgb, var(--lg-on) 55%, transparent);
+  --warn: #b45309;
+  --radius: var(--lg-radius-sm);
+}
+
+:where([data-theme="dark"]) {
+  /* glisse dark */
+  --lg-foreground: rgb(255 255 255);
+  --lg-muted: rgb(235 235 245 / 0.6);
+  --lg-glass: rgb(40 40 40 / 0.62);
+  --lg-glass-active: rgb(70 70 70 / 0.62);
+  --lg-glass-clear: rgb(255 255 255 / 0.12);
+  --lg-edge: rgb(255 255 255 / 0.08);
+  --lg-drop: transparent;
+  --lg-selection: rgb(255 255 255 / 0.145);
+  --lg-segment-track: transparent;
+  --lg-segment-thumb: rgb(235 235 245 / 0.3);
+  --lg-segment-label: rgb(255 255 255);
+  --lg-surface: rgb(28 28 31 / 0.86);
+  --lg-surface-edge: rgb(255 255 255 / 0.13);
+  --lg-shadow: rgb(0 0 0 / 0.38);
+  --lg-highlight: rgb(235 235 245 / 0.13);
+  --lg-hover: rgb(255 255 255 / 0.1);
+  --lg-separator: rgb(235 235 245 / 0.16);
+  --lg-destructive: #ff4245;
+  --lg-track: rgb(235 235 245 / 0.3);
+  --lg-on: #30d158;
+  --lg-fill: #0091ff;
+  --lg-ring: rgb(255 255 255 / 0.5);
+  --lg-rim-shine: 0.13;
+  --lg-field-glass: rgb(110 110 110 / 0.35);
+  --lg-field-glass-active: rgb(150 150 150 / 0.4);
+  --lg-field-saturate: 1.7;
+  --lg-field-gain: 1.1;
+  --lg-field-shine: 0.27;
+  --lg-field-outline: rgb(0 0 0 / 0.2);
+  --lg-field-shade: rgb(0 0 0 / 0.2);
+  --lg-field-inner: transparent;
+  --lg-placeholder: rgb(255 255 255 / 0.66);
+  --lg-wall-1: rgb(0 110 235 / 0.55);
+  --lg-wall-2: rgb(48 190 110 / 0.3);
+  --lg-wall-3: rgb(112 70 225 / 0.55);
+  --lg-wall-base: #06080d;
+
+  color-scheme: dark;
+  --bg: var(--lg-wall-base);
+  --surface: var(--lg-surface);
+  --surface-2: color-mix(in srgb, var(--lg-surface) 70%, transparent);
+  --surface-3: color-mix(in srgb, var(--lg-surface) 100%, #000);
+  --line: color-mix(in srgb, var(--lg-edge) 160%, transparent);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --text: var(--lg-foreground);
+  --text-2: color-mix(in srgb, var(--lg-foreground) 72%, transparent);
+  --text-3: var(--lg-muted);
+  --accent: var(--lg-fill);
+  --accent-soft: color-mix(in srgb, var(--lg-fill) 18%, transparent);
+  --best-bg: color-mix(in srgb, var(--lg-on) 18%, transparent);
+  --best-fg: #7ee2ab;
+  --best-line: color-mix(in srgb, var(--lg-on) 45%, transparent);
+  --warn: #f0b429;
+}
+
+/* 跟随系统：base.html 把「自动」写成 data-theme="auto" */
+@media (prefers-color-scheme: dark) {
+  :where([data-theme="auto"]) {
+    --lg-foreground: rgb(255 255 255);
+    --lg-muted: rgb(235 235 245 / 0.6);
+    --lg-glass: rgb(40 40 40 / 0.62);
+    --lg-glass-active: rgb(70 70 70 / 0.62);
+    --lg-glass-clear: rgb(255 255 255 / 0.12);
+    --lg-edge: rgb(255 255 255 / 0.08);
+    --lg-drop: transparent;
+    --lg-selection: rgb(255 255 255 / 0.145);
+    --lg-segment-track: transparent;
+    --lg-segment-thumb: rgb(235 235 245 / 0.3);
+    --lg-segment-label: rgb(255 255 255);
+    --lg-surface: rgb(28 28 31 / 0.86);
+    --lg-surface-edge: rgb(255 255 255 / 0.13);
+    --lg-shadow: rgb(0 0 0 / 0.38);
+    --lg-highlight: rgb(235 235 245 / 0.13);
+    --lg-hover: rgb(255 255 255 / 0.1);
+    --lg-separator: rgb(235 235 245 / 0.16);
+    --lg-destructive: #ff4245;
+    --lg-track: rgb(235 235 245 / 0.3);
+    --lg-on: #30d158;
+    --lg-fill: #0091ff;
+    --lg-ring: rgb(255 255 255 / 0.5);
+    --lg-rim-shine: 0.13;
+    --lg-field-glass: rgb(110 110 110 / 0.35);
+    --lg-field-glass-active: rgb(150 150 150 / 0.4);
+    --lg-field-saturate: 1.7;
+    --lg-field-gain: 1.1;
+    --lg-field-shine: 0.27;
+    --lg-field-outline: rgb(0 0 0 / 0.2);
+    --lg-field-shade: rgb(0 0 0 / 0.2);
+    --lg-field-inner: transparent;
+    --lg-placeholder: rgb(255 255 255 / 0.66);
+    --lg-wall-1: rgb(0 110 235 / 0.55);
+    --lg-wall-2: rgb(48 190 110 / 0.3);
+    --lg-wall-3: rgb(112 70 225 / 0.55);
+    --lg-wall-base: #06080d;
+    color-scheme: dark;
+    --bg: var(--lg-wall-base);
+    --surface: var(--lg-surface);
+    --surface-2: color-mix(in srgb, var(--lg-surface) 70%, transparent);
+    --surface-3: color-mix(in srgb, var(--lg-surface) 100%, #000);
+    --line: color-mix(in srgb, var(--lg-edge) 160%, transparent);
+    --line-strong: rgb(255 255 255 / 0.18);
+    --text: var(--lg-foreground);
+    --text-2: color-mix(in srgb, var(--lg-foreground) 72%, transparent);
+    --text-3: var(--lg-muted);
+    --accent: var(--lg-fill);
+    --accent-soft: color-mix(in srgb, var(--lg-fill) 18%, transparent);
+    --best-bg: color-mix(in srgb, var(--lg-on) 18%, transparent);
+    --best-fg: #7ee2ab;
+    --best-line: color-mix(in srgb, var(--lg-on) 45%, transparent);
+    --warn: #f0b429;
+  }
+}
+
+/* ── 2. 壁纸层：玻璃背后必须有可采样的东西 ─────────────────────────────── */
+
+html {
+  background: var(--lg-wall-base);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: transparent;
+  position: relative;
+  z-index: 0;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(66% 52% at 6% 0%, var(--lg-wall-1), transparent 70%),
+    radial-gradient(56% 46% at 96% 4%, var(--lg-wall-2), transparent 68%),
+    radial-gradient(80% 62% at 72% 104%, var(--lg-wall-3), transparent 74%),
+    radial-gradient(46% 40% at 42% 52%, color-mix(in srgb, var(--lg-fill) 16%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--lg-wall-base) 84%, #fff) 0%, var(--lg-wall-base) 42%, color-mix(in srgb, var(--lg-wall-base) 88%, #cfdaee) 100%);
+}
+
+/* ── 3. 玻璃基元 ────────────────────────────────────────────────────────── */
+
+.panel,
+.table-wrap.compare-table,
+.table-wrap:has(table.matrix),
+.logincard,
+.popover,
+.picker {
+  position: relative;
+  background-color: var(--lg-glass);
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / calc(var(--lg-rim-shine) * 0.9)) 0%,
+    rgb(255 255 255 / 0) 42%
+  );
+  -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain)) saturate(var(--lg-saturate));
+  backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain)) saturate(var(--lg-saturate));
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-edge),
+    inset 0 1px 0 rgb(255 255 255 / calc(var(--lg-rim-shine) * 0.65)),
+    0 1px 3px var(--lg-drop),
+    0 18px 40px -24px var(--lg-shadow);
+}
+
+/* 浮层/选择器不透明一些：它们是「抬起来的面」，下面一定要压住内容 */
+.popover,
+.picker {
+  background-color: color-mix(in srgb, var(--lg-surface) 96%, transparent);
+  --lg-blur: 30px;
+}
+
+/* ── 4. 顶栏与导航胶囊（TabBar） ────────────────────────────────────────── */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 2px 14px;
+}
+
+.brand-mark {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--lg-radius-xs);
+  background:
+    conic-gradient(from 210deg, var(--lg-fill), #7c3aed 45%, var(--lg-on) 78%, var(--lg-fill));
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge), 0 1px 3px var(--lg-drop);
+}
+
+.topbar h1 {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.mainnav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  flex: 0 1 auto;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain)) saturate(var(--lg-field-saturate));
+  backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-gain)) saturate(var(--lg-field-saturate));
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 1px 3px var(--lg-drop);
+}
+
+.mainnav a {
+  display: inline-flex;
+  align-items: center;
+  height: var(--lg-control-sm);
+  padding: 0 12px;
+  border-radius: var(--lg-radius-pill);
+  color: color-mix(in srgb, var(--lg-foreground) 74%, transparent);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 180ms var(--lg-ease), color 180ms var(--lg-ease);
+}
+
+.mainnav a:hover {
+  background-color: var(--lg-hover);
+  color: var(--lg-foreground);
+}
+
+.mainnav a.on {
+  background-color: var(--lg-segment-thumb);
+  color: var(--lg-segment-label);
+  font-weight: 600;
+  box-shadow: 0 1px 2px var(--lg-drop), inset 0 0 0 0.5px var(--lg-edge);
+}
+
+.userbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.uname {
+  font-size: 14px;
+  color: var(--text-2);
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rolebadge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--lg-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--lg-foreground);
+  background-color: var(--lg-selection);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+.rolebadge.admin {
+  color: color-mix(in srgb, var(--lg-fill) 82%, #000);
+  background-color: color-mix(in srgb, var(--lg-fill) 14%, transparent);
+}
+
+.rolebadge.viewer {
+  color: var(--text-2);
+}
+
+/* 主题下拉与流畅模式按钮：都是字段材质的控件 */
+.theme-select,
+.glass-toggle {
+  height: var(--lg-control-sm);
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  color: var(--lg-foreground);
+  font: inherit;
+  font-size: 13px;
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 1px 3px var(--lg-drop);
+}
+
+.theme-select {
+  padding: 0 10px;
+}
+
+.glass-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--lg-control-sm);
+  padding: 0;
+  cursor: pointer;
+}
+
+.glass-toggle:hover,
+.theme-select:hover {
+  background-color: var(--lg-field-glass-active);
+}
+
+.glass-toggle.on {
+  background-color: color-mix(in srgb, var(--lg-fill) 20%, var(--lg-field-glass));
+  color: color-mix(in srgb, var(--lg-fill) 80%, #000);
+}
+
+.logoutform {
+  margin: 0;
+}
+
+/* ── 5. 页脚 ────────────────────────────────────────────────────────────── */
+
+.appfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: center;
+  margin-top: 26px;
+  padding-top: 14px;
+  border-top: 0.5px solid var(--lg-separator);
+  color: var(--lg-muted);
+  font-size: 12px;
+}
+
+.appfoot .req code {
+  padding: 1px 6px;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-selection);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* ── 6. 按钮：filled / 玻璃 / destructive，三档高度 ─────────────────────── */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--lg-control-md);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  color: #fff;
+  background-color: var(--lg-fill);
+  box-shadow: 0 1px 3px var(--lg-drop), inset 0 0.5px 0 rgb(255 255 255 / 40%);
+  transition: background-color 160ms var(--lg-ease), transform 120ms var(--lg-ease), box-shadow 160ms var(--lg-ease);
+}
+
+.btn:hover {
+  background-color: color-mix(in srgb, var(--lg-fill) 88%, #fff);
+}
+
+.btn:active {
+  background-color: color-mix(in srgb, var(--lg-fill) 85%, #000);
+  transform: scale(0.985);
+}
+
+/* 次要按钮 = glisse 的玻璃按钮（字段材质） */
+.btn.ghost {
+  color: var(--lg-foreground);
+  background-color: var(--lg-field-glass);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 1px 3px var(--lg-drop);
+}
+
+.btn.ghost:hover {
+  background-color: var(--lg-field-glass-active);
+}
+
+.btn.danger {
+  color: #fff;
+  background-color: var(--lg-destructive);
+}
+
+.btn.danger:hover {
+  background-color: color-mix(in srgb, var(--lg-destructive) 88%, #fff);
+}
+
+.btn.sm {
+  height: var(--lg-control-sm);
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+.btn.block {
+  width: 100%;
+}
+
+.btn[aria-disabled="true"],
+.btn:disabled {
+  cursor: default;
+  opacity: 0.45;
+  transform: none;
+}
+
+/* 文字链接 */
+.link {
+  color: color-mix(in srgb, var(--lg-fill) 88%, #000);
+  text-decoration: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--lg-fill) 30%, transparent);
+}
+
+.link:hover {
+  border-bottom-color: currentColor;
+}
+
+.link.danger {
+  color: color-mix(in srgb, var(--lg-destructive) 88%, #000);
+  border-bottom-color: color-mix(in srgb, var(--lg-destructive) 30%, transparent);
+}
+
+/* ── 7. 字段：输入 / 搜索 / 下拉 / 文本域 / 拖放区 ──────────────────────── */
+
+.ds-input,
+.search,
+.ds-select,
+.ds-form textarea,
+.clip-row .ds-input,
+.spectable .cond-input {
+  height: var(--lg-control-md);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  color: var(--lg-foreground);
+  font: inherit;
+  font-size: 14px;
+  -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    1.5px 0 0 -0.5px var(--lg-field-shade),
+    -1.5px 0 0 -0.5px var(--lg-field-shade),
+    0 1px 3px var(--lg-drop);
+  transition: background-color 160ms var(--lg-ease), box-shadow 160ms var(--lg-ease);
+}
+
+.ds-select {
+  padding-right: 30px;
+}
+
+.ds-input::placeholder,
+.search::placeholder,
+.ds-form textarea::placeholder {
+  color: var(--lg-placeholder);
+}
+
+.ds-input:focus,
+.search:focus,
+.ds-select:focus,
+.ds-form textarea:focus,
+.spectable .cond-input:focus {
+  outline: none;
+  background-color: var(--lg-field-glass-active);
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 0 0 3.5px color-mix(in srgb, var(--lg-fill) 26%, transparent);
+}
+
+.ds-form textarea {
+  min-height: 84px;
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-sm);
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.ds-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ds-field > span {
+  font-size: 12.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+  color: var(--text-2);
+}
+
+.ds-field.grow {
+  flex: 1 1 260px;
+}
+
+.ds-check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.ds-check-line input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--lg-fill);
+}
+
+/* 文件拖放区：一块玻璃台面，虚线只在 hover/拖入时点亮 */
+.file-drop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 88px;
+  padding: 18px;
+  border: 1px dashed color-mix(in srgb, var(--lg-field-shade) 220%, transparent);
+  border-radius: var(--lg-radius-md);
+  background-color: color-mix(in srgb, var(--lg-field-glass) 55%, transparent);
+  color: var(--text-2);
+  font-size: 14px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 160ms var(--lg-ease), background-color 160ms var(--lg-ease);
+}
+
+.file-drop:hover,
+.file-drop.drag {
+  border-color: color-mix(in srgb, var(--lg-fill) 55%, transparent);
+  background-color: color-mix(in srgb, var(--lg-fill) 10%, transparent);
+  color: var(--lg-foreground);
+}
+
+.file-drop.has-file {
+  border-style: solid;
+  border-color: color-mix(in srgb, var(--lg-on) 45%, transparent);
+  color: var(--lg-foreground);
+}
+
+/* ── 8. 分段控件（.tabs / .tab） ────────────────────────────────────────── */
+
+.tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-segment-track);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+  max-width: 100%;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--lg-control-sm);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background: none;
+  color: color-mix(in srgb, var(--lg-foreground) 70%, transparent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms var(--lg-ease), color 180ms var(--lg-ease), box-shadow 180ms var(--lg-ease);
+}
+
+.tab:hover {
+  color: var(--lg-foreground);
+}
+
+.tab.on {
+  background-color: var(--lg-segment-thumb);
+  color: var(--lg-segment-label);
+  font-weight: 600;
+  box-shadow: 0 1px 2px var(--lg-drop), 0 0 0 0.5px var(--lg-edge);
+}
+
+/* ── 9. 开关：轨道 + 玻璃滑块 ──────────────────────────────────────────── */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+}
+
+.switch input[type="checkbox"] {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-track);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 220ms var(--lg-ease);
+}
+
+.switch input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background-color: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.08);
+  transition: transform 220ms var(--lg-ease);
+}
+
+.switch input[type="checkbox"]:checked {
+  background-color: var(--lg-on);
+}
+
+.switch input[type="checkbox"]:checked::after {
+  transform: translateX(18px);
+}
+
+.switch span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.switch em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--lg-muted);
+}
+
+/* ── 10. Chip / 徽标 / 图例 ─────────────────────────────────────────────── */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--lg-control-sm);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline);
+  transition: background-color 160ms var(--lg-ease), color 160ms var(--lg-ease);
+}
+
+.chip:hover {
+  background-color: var(--lg-field-glass-active);
+  color: var(--lg-foreground);
+}
+
+.chip.on {
+  background-color: color-mix(in srgb, var(--lg-fill) 16%, transparent);
+  color: color-mix(in srgb, var(--lg-fill) 86%, #000);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--lg-fill) 38%, transparent);
+}
+
+.chip em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.pill-ok,
+.pill-off,
+.pill-err,
+.tag-self,
+.conf-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--lg-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pill-ok {
+  color: color-mix(in srgb, var(--lg-on) 78%, #000);
+  background-color: color-mix(in srgb, var(--lg-on) 16%, transparent);
+}
+
+.pill-off {
+  color: var(--text-3);
+  background-color: var(--lg-selection);
+}
+
+.pill-err {
+  color: color-mix(in srgb, var(--lg-destructive) 85%, #000);
+  background-color: color-mix(in srgb, var(--lg-destructive) 14%, transparent);
+}
+
+.tag-self {
+  color: color-mix(in srgb, var(--lg-fill) 82%, #000);
+  background-color: color-mix(in srgb, var(--lg-fill) 14%, transparent);
+}
+
+.conf-badge {
+  color: var(--text-2);
+  background-color: var(--lg-selection);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.legend .sw {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.legend .sw.best { background: var(--best-bg); box-shadow: inset 0 0 0 1px var(--best-line); }
+.legend .sw.missing { background: repeating-linear-gradient(135deg, var(--lg-separator) 0 2px, transparent 2px 4px); }
+.legend .sw.unv { background: var(--lg-selection); }
+
+/* ── 11. 面板 / 区块 / 提示 ─────────────────────────────────────────────── */
+
+.panel {
+  padding: 20px;
+  border-radius: var(--lg-radius-md);
+}
+
+.panel + .panel {
+  margin-top: 16px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.panel-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.hint {
+  color: var(--lg-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.dim {
+  color: var(--lg-muted);
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.flash {
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-sm);
+  font-size: 14px;
+  background-color: var(--lg-selection);
+  box-shadow: inset 0 0 0 0.5px var(--lg-edge);
+}
+
+.flash.ok {
+  color: color-mix(in srgb, var(--lg-on) 72%, #000);
+  background-color: color-mix(in srgb, var(--lg-on) 14%, transparent);
+}
+
+.flash.err {
+  color: color-mix(in srgb, var(--lg-destructive) 85%, #000);
+  background-color: color-mix(in srgb, var(--lg-destructive) 13%, transparent);
+}
+
+/* ── 12. 表格：玻璃容器 + 吸顶表头 + 吸顶指标列 ─────────────────────────── */
+
+.table-wrap {
+  border-radius: var(--lg-radius-md);
+  overflow: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.table-wrap.compare-table,
+.usertable {
+  max-height: min(72vh, 760px);
+}
+
+.matrix {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+
+.matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background-color: color-mix(in srgb, var(--lg-surface) 94%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: left;
+  letter-spacing: 0.01em;
+  border-bottom: 0.5px solid var(--lg-separator);
+}
+
+/* 左上角（指标表头 × 型号表头）：同一个表面色，不再露出空白 */
+.matrix thead th.metric-col {
+  left: 0;
+  z-index: 4;
+  background-color: color-mix(in srgb, var(--lg-surface) 96%, transparent);
+}
+
+.metric-col {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background-color: color-mix(in srgb, var(--lg-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0.5px 0 0 var(--lg-separator);
+}
+
+.matrix td {
+  border-bottom: 0.5px solid var(--lg-separator);
+}
+
+.metric-row:hover .cell:not(.best) {
+  background-color: var(--lg-hover);
+}
+
+.cell.best {
+  background-color: var(--best-bg);
+  box-shadow: inset 0 0 0 0.5px var(--best-line);
+}
+
+.best-tag {
+  color: var(--best-fg);
+  background-color: var(--best-bg);
+  border-radius: var(--lg-radius-pill);
+  padding: 0 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.usertable tr.grouprow td {
+  background-color: var(--lg-selection);
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.table-empty {
+  padding: 34px 16px;
+  text-align: center;
+  color: var(--lg-muted);
+}
+
+/* ── 13. 市场消息：时间线 + 卡片面 ──────────────────────────────────────── */
+
+.news-timeline {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 4px 8px;
+}
+
+.news-day-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0 4px;
+  background: none;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.news-day-date {
+  font-variant-numeric: tabular-nums;
+}
+
+.news-day-count {
+  color: var(--lg-muted);
+  font-weight: 500;
+}
+
+.news-day-body::before {
+  background-color: color-mix(in srgb, var(--lg-separator) 80%, transparent);
+}
+
+.news-rail::before {
+  background-color: var(--lg-fill);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lg-fill) 18%, transparent);
+}
+
+/* 卡片：列表里数量多，用不透明表面代替 blur（性能预算，见文件头） */
+.news-body {
+  background-color: color-mix(in srgb, var(--lg-surface) 88%, transparent);
+  border: 0.5px solid var(--lg-surface-edge);
+  border-radius: var(--lg-radius-md);
+  box-shadow: 0 1px 2px var(--lg-drop), 0 10px 24px -20px var(--lg-shadow);
+  transition: transform 200ms var(--lg-ease), box-shadow 200ms var(--lg-ease), background-color 200ms var(--lg-ease);
+}
+
+.news-body:hover {
+  transform: translateY(-1px);
+  background-color: var(--lg-surface);
+  box-shadow: 0 1px 3px var(--lg-drop), 0 16px 32px -22px var(--lg-shadow);
+}
+
+.news-entity {
+  color: color-mix(in srgb, var(--lg-fill) 84%, #000);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.news-title {
+  letter-spacing: -0.01em;
+}
+
+/* 「原文」不再做成漂浮药丸，而是带箭头的轻链，不抢标题 */
+.news-link {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--lg-fill) 86%, #000);
+  font-size: 12.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  text-decoration: none;
+  opacity: 0.85;
+}
+
+.news-link::after {
+  content: " ↗";
+  font-size: 11px;
+  opacity: 0.7;
+}
+
+.news-link:hover {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ── 14. 表单页 / 报告网格 / 登录 ──────────────────────────────────────── */
+
+.report-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.rcell {
+  flex: 1 1 150px;
+  min-width: 150px;
+  padding: 14px;
+  border-radius: var(--lg-radius-sm);
+  background-color: color-mix(in srgb, var(--lg-field-glass) 60%, transparent);
+  box-shadow: inset 0 0 0 0.5px var(--lg-field-outline);
+}
+
+.rcell .rv {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.loginwrap {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 24px;
+}
+
+.logincard {
+  width: min(420px, 100%);
+  padding: 30px;
+  border-radius: var(--lg-radius-lg);
+  --lg-glass: color-mix(in srgb, var(--lg-glass) 92%, transparent);
+}
+
+.loginbrand h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.loginhint,
+.foot-note {
+  color: var(--lg-muted);
+  font-size: 13px;
+}
+
+.loginerr {
+  padding: 10px 14px;
+  border-radius: var(--lg-radius-sm);
+  color: color-mix(in srgb, var(--lg-destructive) 88%, #000);
+  background-color: color-mix(in srgb, var(--lg-destructive) 12%, transparent);
+  font-size: 13.5px;
+}
+
+.empty-state {
+  padding: 40px 20px;
+  text-align: center;
+  color: var(--lg-muted);
+  font-size: 14px;
+}
+
+.empty-mark {
+  width: 44px;
+  height: 44px;
+  margin: 0 auto 12px;
+  border-radius: var(--lg-radius-sm);
+  background-color: var(--lg-selection);
+}
+
+/* ── 15. 浮层：型号选择器 / 溯源气泡 ────────────────────────────────────── */
+
+.popover,
+.picker {
+  border-radius: var(--lg-radius-md);
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-surface-edge),
+    0 24px 60px -28px var(--lg-shadow),
+    0 2px 6px var(--lg-drop);
+}
+
+.pop-head,
+.picker-head {
+  padding: 12px 16px;
+  border-bottom: 0.5px solid var(--lg-separator);
+  font-weight: 600;
+}
+
+.picker-toggle {
+  height: var(--lg-control-md);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  color: var(--lg-foreground);
+  font: inherit;
+  font-size: 14px;
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 1px 3px var(--lg-drop);
+}
+
+.ent-row {
+  border-radius: var(--lg-radius-xs);
+  transition: background-color 140ms var(--lg-ease);
+}
+
+.ent-row:hover {
+  background-color: var(--lg-hover);
+}
+
+.ent-kind {
+  color: var(--lg-muted);
+  font-size: 11.5px;
+}
+
+.ent-kind.self {
+  color: color-mix(in srgb, var(--lg-fill) 84%, #000);
+}
+
+/* ── 16. 焦点环与可访问性 ──────────────────────────────────────────────── */
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--lg-fill) 62%, transparent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--lg-fill) 28%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .btn:active,
+  .news-body:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .panel,
+  .table-wrap,
+  .news-body,
+  .mainnav,
+  .btn.ghost,
+  .ds-input,
+  .ds-select,
+  .search {
+    box-shadow:
+      inset 0 0 0 1px var(--lg-foreground),
+      0 1px 3px var(--lg-drop);
+  }
+  .hint,
+  .dim,
+  .mono,
+  .appfoot {
+    color: color-mix(in srgb, var(--lg-foreground) 78%, transparent);
+  }
+}
+
+/* ── 17. 降级：无 backdrop-filter / 省透明 / 流畅模式 ───────────────────── */
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .panel,
+  .table-wrap.compare-table,
+  .logincard,
+  .popover,
+  .picker,
+  .mainnav,
+  .btn.ghost,
+  .ds-input,
+  .ds-select,
+  .search,
+  .chip,
+  .picker-toggle,
+  .theme-select,
+  .glass-toggle {
+    background-color: var(--lg-surface);
+  }
+  .matrix thead th,
+  .metric-col {
+    background-color: var(--lg-surface);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  /* 壁纸不是开销，模糊才是；把极光压低一档而不是抽成一张纸 */
+  body::before {
+    filter: saturate(0.82) brightness(1.02);
+  }
+  .panel,
+  .table-wrap.compare-table,
+  .logincard,
+  .popover,
+  .picker,
+  .mainnav,
+  .btn.ghost,
+  .ds-input,
+  .ds-select,
+  .search,
+  .chip,
+  .picker-toggle,
+  .theme-select,
+  .glass-toggle,
+  .news-body {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--lg-surface);
+  }
+}
+
+/* 流畅模式：整层退回实心表面，只保留形状与阴影 */
+:where([data-glass="lite"]) body::before {
+  /* 流畅模式只关模糊，不关壁纸：没有可采样的底色，所有玻璃会退化成白纸 */
+  filter: saturate(0.86);
+}
+
+:where([data-glass="lite"]) :is(
+  .panel,
+  .table-wrap.compare-table,
+  .logincard,
+  .popover,
+  .picker,
+  .mainnav,
+  .btn.ghost,
+  .ds-input,
+  .ds-select,
+  .search,
+  .chip,
+  .picker-toggle,
+  .theme-select,
+  .glass-toggle,
+  .news-body,
+  .matrix thead th,
+  .metric-col
+) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--lg-surface);
+}
+
+
+
+
+/* 市场消息：卡片直接浮在壁纸上（玻璃需要背后有内容可采样），筛选条单独成一条玻璃工具条。
+   只在支持 :has 的浏览器生效；不支持的浏览器保留整块玻璃面板，视觉不塌。 */
+.panel:has(> .news-timeline) {
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.panel:has(> .news-timeline) > .panel-head {
+  margin-bottom: 10px;
+}
+
+.news-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px;
+  border-radius: var(--lg-radius-pill);
+  background-color: var(--lg-field-glass);
+  -webkit-backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  backdrop-filter: blur(var(--lg-blur)) brightness(var(--lg-field-gain)) saturate(var(--lg-field-saturate));
+  box-shadow:
+    inset 0 4px 10px var(--lg-field-inner),
+    0 0 0 0.5px var(--lg-field-outline),
+    0 1px 3px var(--lg-drop);
+}
+
+.news-filters .search,
+.news-filters .ds-select {
+  height: var(--lg-control-sm);
+  box-shadow: none;
+  background-color: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.news-filters .search:focus,
+.news-filters .ds-select:focus {
+  background-color: var(--lg-field-glass-active);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lg-fill) 22%, transparent);
+}
+
+.news-filters .btn {
+  height: var(--lg-control-sm);
+  padding: 0 14px;
+}
+
+/* ── 18. 响应式：桌面宽屏 / 手机 ───────────────────────────────────────── */
+
+@media (max-width: 1200px) {
+  .topbar {
+    gap: 10px;
+  }
+  .mainnav a {
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+}
+
+@media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+  }
+  .mainnav {
+    order: 3;
+    flex-basis: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .mainnav::-webkit-scrollbar {
+    display: none;
+  }
+  .mainnav a {
+    flex: 0 0 auto;
+  }
+  .userbox {
+    margin-left: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  body {
+    padding: 0 12px 28px;
+  }
+  .topbar {
+    padding: 14px 0 10px;
+    gap: 8px;
+  }
+  .brand h1,
+  .topbar h1 {
+    font-size: 17px;
+  }
+  .panel {
+    padding: 15px;
+    border-radius: var(--lg-radius-sm);
+  }
+  .table-wrap,
+  .table-wrap.compare-table {
+    border-radius: var(--lg-radius-sm);
+    max-height: 68vh;
+  }
+  .news-body {
+    border-radius: var(--lg-radius-sm);
+  }
+  .logincard {
+    padding: 22px;
+    border-radius: var(--lg-radius-md);
+  }
+  .tabs {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .tab {
+    flex: 0 0 auto;
+  }
+  /* 横滑容器在窄屏几乎必然溢出：右缘渐隐提示「后面还有」 */
+  .mainnav,
+  .tabs {
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 18px), transparent 100%);
+  }
+  .ds-form,
+  .filters,
+  .logfilters,
+  .scope-pick,
+  .import-actions {
+    flex-wrap: wrap;
+  }
+  .rcell {
+    min-width: calc(50% - 5px);
+    flex: 1 1 calc(50% - 5px);
+  }
+}

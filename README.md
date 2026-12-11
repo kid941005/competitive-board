@@ -10,7 +10,7 @@
 - **第一部分 · 友商关键词检索** —— `/admin/news` 可一键按友商公司名生成 Google News 检索源（中文名 / 英文名各一条），新增源语言默认中文，可切换英文或两者。
 - **第一部分 · Agent 推送（开放 API）** —— `POST /api/v1/news` 让 Agent / 脚本用 `ingest` 令牌把市场消息批量推进看板，支持 dry-run、幂等重试与去重（见 [API](#api)）。
 - **主题与自适应** —— 顶栏右侧可切「跟随系统 / 浅色 / 深色」，选择记在本机、即切即生效；≤640px 窄屏下顶栏换行、导航横向滑动、表单与卡片单列。
-- **液态玻璃界面** —— 按 [glisse](https://github.com/0kzh/glisse) 的设计语言重做视觉层：`liquid-glass.css` 的 `--lg-*` 令牌、磨砂材质、上缘顶光与内侧发丝描边，顶栏 / 面板 / 表格 / 登录卡 / 新闻卡统一玻璃质感；玻璃只上大面，滚动列表共用一条规则、不再叠折射层（软件渲染下会把滚动拖到 12fps）；无 GPU 或掉帧时自动切「流畅模式」退回近实心表面（`glass.js`），顶栏也可手动切换。字号比旧版整体大两档（正文 16px），窄屏导航与分段控件横滑并带右缘渐隐，不改原有布局契约。
+- **液态玻璃界面** —— 按 [glisse](https://github.com/0kzh/glisse) 的设计语言重做视觉层：`glisse.css` 的 `--lg-*` 令牌（取自 glisse v1.0.2）、磨砂材质、上缘顶光与内侧发丝描边、固定极光壁纸，顶栏 / 面板 / 表格 / 登录卡 / 新闻卡统一玻璃质感；玻璃只上大面，滚动列表共用一条规则、不再叠折射层（软件渲染下会把滚动拖到 12fps）；无 GPU 或掉帧时自动切「流畅模式」退回近实心表面（`glass.js`），顶栏也可手动切换。字号比旧版整体大两档（正文 16px），窄屏导航与分段控件横滑并带右缘渐隐，不改原有布局契约。
 - **结构化运行日志** —— 每个请求一行 JSON（时间 / 级别 / 请求 ID / 方法 / 路径 / 状态码 / 耗时 / 用户），请求 ID 同时回写响应头并显示在页脚，用户报问题时可直接对上日志（见 [运行日志](#运行日志)）。
 - **第二部分 · 性能参数横向对比**（`/compare`，P0）—— 三类压电器件、11 个型号、80+ 指标横向拉平：最优值高亮、差异 / 缺失过滤、溯源浮层、Excel / CSV / JSON 导出。
 
@@ -1081,7 +1081,7 @@ python tests/test_news_clip.py        # 10 项：手工补录（公众号字段�
 python tests/test_news_link.py        # 16 项：Google News 跳转页解析、按需跳转、后台回填、同原文合并、代理透传
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
-python tests/test_liquid_glass.py     #  6 项：玻璃层引入顺序、CSS 契约、静态资源可访问、glass.js 可访问、流畅模式接线
+python tests/test_glisse_theme.py     #  7 项：材质层引入顺序、令牌与材质公式、降级分支、静态资源可访问、glass.js 可访问
 python tests/test_news_fetch.py      #  2 项：抓取解压上限（gzip 炸弹拒绝 / 限内正常解码）
 python tests/test_audit_fixes.py     #  4 项：审计回归（导入 CSRF 降级、对比键盘可达、主题 auto、来源 URL 白名单）
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
@@ -1173,7 +1173,7 @@ backend/
 │   ├── news_link.py      原文链接解析：Google News 跳转页 → 真实地址（按需解析 + 后台回填）
 │   ├── news_sources.py   内置订阅源清单 + 按友商公司名生成检索源
 │   ├── templates/        登录 / 对比 / 市场消息 / 手工补录 / 规格书 / 批量导入 / 产品管理 / 账号 / 令牌 / 设置 / 403
-│   └── static/           app.css, liquid-glass.css, glass.js, theme.js, filter.js, compare.js,
+│   └── static/           app.css, glisse.css, glass.js, theme.js, filter.js, compare.js,
 │                         products.js, datasheet.js, import.js, product-edit.js, news.js（零依赖）
 ├── tests/                test_compare / test_datasheet / test_datasheet_import
 │                         test_import_export / test_product_edit / test_api_v1
@@ -1183,7 +1183,7 @@ backend/
 │                         test_mcp_server（测 mcp/ 那一层，走真实 stdio + 假 API）
 │                         test_entity_meta / test_ui_contract / test_news / test_news_clip
 │                         test_backup_restore / test_news_fetch / test_audit_fixes / test_theme / test_logging
-│                         test_liquid_glass / test_news_push / test_news_company_sources
+│                         test_glisse_theme / test_news_push / test_news_company_sources
 │                         js/test_datasheet_ui.js（Node + 最小 DOM 桩，无需浏览器）
 ├── tools/                make_sample_datasheet.py（生成合成规格书，用于验证识别链路）
 ├── scripts/              restore_backup.py（从备份 xlsx 恢复账号 / 令牌 / 系统参数）；align-entity-meta.py
