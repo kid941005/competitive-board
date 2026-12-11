@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}产品管理 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+<b>{{ product_total }}</b> 个型号<span class="dot" aria-hidden="true"></span>{{ companies|length }} 家公司<span class="dot" aria-hidden="true"></span>可直接编辑参数或从规格书导入
+{% endblock %}
+
 {% block body %}
 
 {% if ok %}<p class="flash ok">{{ ok }}</p>{% endif %}

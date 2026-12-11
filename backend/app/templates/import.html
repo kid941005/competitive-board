@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}批量导入 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+支持 .xlsx / .xlsm / .csv<span class="dot" aria-hidden="true"></span>表头顺序不限<span class="dot" aria-hidden="true"></span>导入前会先校验再落库
+{% endblock %}
+
 {% block body %}
 
 <section class="panel">

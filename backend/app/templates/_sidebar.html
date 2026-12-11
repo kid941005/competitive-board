@@ -26,5 +26,28 @@
 
   <div class="sidefoot">
     <a class="sidefoot-link" href="/" title="回到首页"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 7.4 8 3l5.2 4.4"/><path d="M4.2 6.6v6.2h7.6V6.6"/></svg>首页</a>
+
+    <div class="usercard">
+      <span class="avatar" aria-hidden="true">{{ (user.display_name or user.username)[0] | upper }}</span>
+      <div class="usercard-id">
+        <span class="uname">{{ user.display_name or user.username }}</span>
+        <span class="rolebadge {{ user.role }}">{{ role_label }}</span>
+      </div>
+      <div class="usercard-tools">
+        <form method="post" action="/logout">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <button type="submit" class="iconbtn" title="退出登录" aria-label="退出登录">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.4 3.2H3.6v9.6h2.8"/><path d="M9.2 5.2 12 8l-2.8 2.8M6.8 8H12"/></svg>
+          </button>
+        </form>
+      </div>
+    </div>
+    <label class="theme-pick" title="主题">
+      <select id="themeSelect" class="theme-select" aria-label="主题">
+        <option value="auto">跟随系统</option>
+        <option value="light">浅色</option>
+        <option value="dark">深色</option>
+      </select>
+    </label>
   </div>
 </aside>

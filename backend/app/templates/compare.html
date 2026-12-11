@@ -1,6 +1,16 @@
 {% extends "base.html" %}
 {% block title %}{{ products|length }} 个型号参数对比 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+已选 <b>{{ products|length }}</b> / {{ max_compare }} 个型号<span class="dot" aria-hidden="true"></span>{{ categories|length }} 个指标组<span class="dot" aria-hidden="true"></span>{% if diff_total %}<b>{{ diff_total }}</b> 项有差异{% else %}指标暂无可比差异{% endif %}
+{% endblock %}
+
+{% block page_actions %}
+{% if can_export %}
+<a class="btn sm" href="/export.xlsx?p={{ selected|join(',') }}">导出 Excel</a>
+{% endif %}
+{% endblock %}
+
 {% block body %}
 <div id="cfg" data-max="{{ max_compare }}" hidden></div>
 
@@ -99,7 +109,6 @@
 
   <div class="toolactions">
     {% if can_export %}
-    <a class="btn sm" href="/export.xlsx?p={{ selected|join(',') }}">导出 Excel</a>
     <a class="btn ghost sm" href="/export.csv?p={{ selected|join(',') }}">CSV</a>
     <a class="btn ghost sm" href="/export-all.xlsx" title="所有型号的全部参数 + 客户采用，可直接再导入">导出全部（备份）</a>
     {% endif %}

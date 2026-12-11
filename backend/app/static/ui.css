@@ -24,8 +24,8 @@
   --surface-3: #f1f2f5;
 
   /* 描边：所有分隔都用 1px 发丝线，不再用阴影堆层次 */
-  --line: #e4e6ea;
-  --line-strong: #d2d6dd;
+  --line: rgba(9, 30, 66, 0.13);
+  --line-strong: rgba(9, 30, 66, 0.26);
 
   /* 文字：三级灰阶，数字与正文同色，次要信息降一档 */
   --text: #101216;
@@ -64,8 +64,8 @@
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
   /* 外壳 */
-  --sidebar-w: 226px;
-  --pagebar-h: 56px;
+  --sidebar-w: 240px;
+  --pagebar-h: 64px;
   --gutter: 24px;
 }
 
@@ -77,8 +77,8 @@
   --surface-2: #17181c;
   --surface-3: #1f2126;
 
-  --line: #24262b;
-  --line-strong: #33363d;
+  --line: rgba(255, 255, 255, 0.11);
+  --line-strong: rgba(255, 255, 255, 0.22);
 
   --text: #e9eaee;
   --text-2: #a2a7b1;
@@ -110,8 +110,8 @@
     --surface: #131417;
     --surface-2: #17181c;
     --surface-3: #1f2126;
-    --line: #24262b;
-    --line-strong: #33363d;
+    --line: rgba(255, 255, 255, 0.11);
+    --line-strong: rgba(255, 255, 255, 0.22);
     --text: #e9eaee;
     --text-2: #a2a7b1;
     --text-3: #79808b;
@@ -1692,3 +1692,619 @@ textarea:focus {
     margin-left: 0;
   }
 }
+
+/* ══ 13. v1.12 精致化：页面头 / 指标条 / 侧栏用户卡 / 密表 / 工具条 ═══════
+   这一节只做覆盖，不改前面章节的结构；数值参考 .ui-research/ 的两份报告：
+   页面头标题 21px/660，区段标签 11px/650 + 0.1em 字距；表格行高 40px 上下、
+   行 hover 用 --surface-2、表头 border-bottom 加重到 --line-strong。 */
+
+/* 页面头：左「分区标签 → 标题 → 数据摘要」，右「页面级操作」 */
+.pagebar {
+  align-items: flex-end;
+  gap: 18px;
+  height: auto;
+  min-height: var(--pagebar-h);
+  padding: 16px var(--gutter) 13px;
+  background: var(--bg);
+}
+
+.pagebar-main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pagebar-eyebrow {
+  margin: 0 0 5px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pagebar-title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 660;
+  letter-spacing: -0.022em;
+  line-height: 1.22;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pagebar-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3px 7px;
+  margin: 6px 0 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.pagebar-meta:empty {
+  display: none;
+}
+
+.pagebar-meta b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagebar-meta .dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.pagebar-actions {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 8px;
+  padding-bottom: 1px;
+}
+
+.pagebar-actions form {
+  display: flex;
+}
+
+/* 指标条：页面头下方的 3–4 个数据摘要格 */
+.statrow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 10px;
+  margin: 16px 0 18px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stat-label {
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.stat-value {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  color: var(--text);
+  font-size: 21px;
+  font-weight: 660;
+  letter-spacing: -0.022em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+
+.stat-value .unit {
+  color: var(--text-3);
+  font-size: 12px;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+
+.stat-sub {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+/* 侧栏底部：首页入口 + 用户卡 + 主题选择 */
+.sidebar {
+  padding: 14px 12px 12px;
+}
+
+.sidenav {
+  flex: 0 1 auto;
+  overflow-y: auto;
+}
+
+.sidefoot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.usercard {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: var(--radius-sm);
+}
+
+.usercard:hover {
+  background: var(--surface-2);
+}
+
+.usercard .avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.usercard-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.usercard .uname {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.usercard .rolebadge {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+}
+
+.usercard-tools {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+}
+
+.iconbtn {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.iconbtn:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+.iconbtn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sidefoot .theme-pick {
+  padding: 0 4px;
+}
+
+.sidefoot .theme-select {
+  width: 100%;
+  height: 28px;
+  padding: 0 22px 0 8px;
+  border-color: transparent;
+  background-color: transparent;
+  font-size: 12.5px;
+}
+
+.sidefoot .theme-select:hover {
+  background-color: var(--surface-3);
+}
+
+/* 消息页：容器去底板，卡片直接浮在画布上；筛选条做成一条工具条 */
+.news-filters {
+  margin: 0 0 16px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.news-timeline {
+  max-width: 1000px;
+  padding: 0;
+}
+
+.news-body {
+  border-radius: 9px;
+  padding: 13px 15px;
+}
+
+.news-body:hover {
+  box-shadow: var(--ui-shadow-sm), 0 12px 24px -20px rgb(16 18 22 / 45%);
+}
+
+.news-day-head {
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 3px 0 5px;
+  border-bottom: 1px solid var(--line);
+}
+
+.news-day-date {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.news-source {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+/* 表格：表头加重、行 hover 参与整行、吸顶首列带投影、分组行更像分区标题 */
+.table-wrap {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.matrix thead th {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line-strong);
+  background: var(--surface-2);
+  color: var(--text-2);
+  vertical-align: bottom;
+}
+
+.matrix thead th .th-label {
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.matrix thead th.metric-col {
+  box-shadow: 1px 0 0 var(--line);
+}
+
+.matrix tbody td {
+  font-size: 13.5px;
+}
+
+.metric-col .m-name {
+  font-weight: 550;
+}
+
+.metric-col .m-unit {
+  margin-left: 5px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 450;
+}
+
+.metric-col .m-better {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  vertical-align: 1px;
+}
+
+.metric-col .m-better.up {
+  background: var(--best-bg);
+  color: var(--best-fg);
+}
+
+.metric-col .m-better.down {
+  background: var(--surface-3);
+  color: var(--text-3);
+}
+
+.matrix tr.group-row td,
+.matrix tr.group-row th {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.cell .v {
+  font-size: 13.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.cell.best {
+  background: color-mix(in srgb, var(--best-bg) 72%, var(--surface));
+  color: var(--best-fg);
+  font-weight: 650;
+}
+
+.matrix tbody tr:hover td.cell.best {
+  background: color-mix(in srgb, var(--best-bg) 82%, var(--surface-2));
+}
+
+/* 面板头：标题字号收到 14.5，说明文字更轻，右侧操作贴右 */
+.panel-head h2 {
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+.panel-head {
+  padding: 10px 16px;
+  background: var(--surface-2);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+/* 表单页：两列排布，避免整排超宽输入框 */
+.ds-form.ds-fields,
+.userform {
+  gap: 12px;
+}
+
+.ds-field > span,
+.ds-field > label {
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* 细滚动条 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-3) 45%, transparent) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-3) 45%, transparent);
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-3) 70%, transparent);
+  background-clip: content-box;
+}
+
+/* 响应式（覆盖前面的同一档位） */
+@media (max-width: 1100px) {
+  .pagebar-title {
+    font-size: 19.5px;
+  }
+}
+
+@media (max-width: 900px) {
+  .pagebar {
+    padding: 12px var(--gutter) 10px;
+  }
+
+  .pagebar-eyebrow {
+    display: none;
+  }
+
+  .pagebar-title {
+    font-size: 18px;
+  }
+
+  .pagebar-meta {
+    font-size: 12px;
+  }
+
+  .statrow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 12px 0 14px;
+  }
+
+  .stat {
+    padding: 10px 12px;
+  }
+
+  .news-filters {
+    padding: 6px;
+  }
+}
+
+@media (max-width: 640px) {
+  .pagebar {
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px 9px;
+  }
+
+  .pagebar-title {
+    font-size: 16.5px;
+  }
+
+  .pagebar-meta {
+    gap: 2px 6px;
+    font-size: 11.5px;
+  }
+
+  .pagebar-actions {
+    gap: 6px;
+  }
+
+  .stat {
+    padding: 9px 11px 10px;
+    gap: 3px;
+  }
+
+  .stat-value {
+    font-size: 18px;
+  }
+
+  .stat-sub {
+    display: none;
+  }
+}
+
+
+/* ── v1.12 修正：窄屏顶部条（品牌 + 横滑导航 + 账号工具）与吸顶偏移 ───── */
+@media (max-width: 900px) {
+  .sidebar {
+    gap: 4px;
+    padding: 8px 12px;
+  }
+
+  /* 上一节把 .sidefoot 改成了竖向 flex，这里在窄屏恢复成单行紧凑工具 */
+  .sidefoot {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: 2px;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .sidefoot-link,
+  .usercard-id {
+    display: none;
+  }
+
+  .usercard {
+    padding: 0;
+    gap: 0;
+  }
+
+  .usercard .avatar {
+    width: 24px;
+    height: 24px;
+    font-size: 11px;
+  }
+
+  .iconbtn {
+    width: 24px;
+    height: 24px;
+  }
+
+  .sidefoot .theme-pick {
+    padding: 0 0 0 2px;
+  }
+
+  .sidefoot .theme-select {
+    width: auto;
+    height: 24px;
+    padding: 0 18px 0 6px;
+    font-size: 12px;
+    background-size: 14px;
+  }
+
+  .pagebar {
+    top: 46px;
+  }
+
+  /* 两级吸顶（顶条 + 页面头）在平板上会把表格挤得很矮，改为跟随页面滚动 */
+  .table-wrap {
+    position: static;
+    max-height: none;
+  }
+}
+/* ═══ 15. v1.12 规范对齐（Atlassian / Radix / Carbon 交叉值） ═══ */
+/* 表头：12/600 +0.02em，比正文小一号，靠底色分层 */
+.matrix thead th { font-size: 12px; letter-spacing: 0.02em; font-weight: 600; color: var(--text-2); padding: 8px 12px; }
+.matrix thead th .prod-model { font-size: 15px; letter-spacing: -0.01em; color: var(--text); }
+.matrix thead th .prod-ent { font-size: 12px; letter-spacing: 0; }
+.matrix thead th .prod-cat { font-size: 12px; }
+/* 首列角格与表头同底色，消除空白洞 */
+.matrix thead th.metric-col { background: var(--surface-2); border-right: 1px solid var(--line-strong); }
+
+/* 数据行：单元格 8×12，数值 15，指标名 14.5 */
+.metric-col, .cell { padding: 9px 12px; }
+.cell .v { font-size: 15px; }
+.m-name { font-size: 14.5px; font-weight: 500; letter-spacing: 0; }
+.m-unit { font-size: 12px; margin-left: 5px; }
+.m-better { font-size: 11.5px; margin-top: 1px; }
+/* 差异标记：从文字旁的碎线改成整格左缘 2px 竖条 */
+.metric-row[data-diff="1"] .m-name { padding-left: 0; }
+.metric-row[data-diff="1"] .m-name::before { display: none; }
+.metric-row[data-diff="1"] .metric-col { box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 58%, transparent); }
+
+/* 分组行：文字型分区标签 */
+.group-row td { background: var(--surface-3); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-2); padding: 7px 12px; }
+
+/* 压缩率条：补轨道，不再像型号下划线 */
+.prod-comp .bar { width: 52px; height: 4px; background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line); }
+.prod-comp .bar i { background: color-mix(in srgb, var(--best-fg) 70%, transparent); }
+.prod-comp .num { font-size: 12px; }
+
+/* 图例色块可见化 */
+.sw { width: 10px; height: 10px; border-radius: 3px; }
+.sw.best { background: var(--best-bg); border: 1px solid color-mix(in srgb, var(--best-fg) 45%, transparent); }
+.sw.missing { border: 1px dashed var(--text-3); }
+.sw.unv { background: var(--warn); }
+.legend { color: var(--text-2); }
+
+/* 最优格底色收一档，避免整屏绿斑 */
+.cell.best { background: color-mix(in srgb, var(--best-bg) 82%, transparent); }
+
+/* 深色：分组行与表头不要糊在一起 */
+:root[data-theme="dark"] .group-row td { background: var(--surface-2); }
+:root[data-theme="dark"] .matrix thead th { border-bottom-color: var(--line-strong); }
+:root[data-theme="dark"] .cell.best { background: color-mix(in srgb, var(--best-bg) 86%, transparent); }
+
+/* 页面头底部发丝线 */
+.pagebar { border-bottom: 1px solid var(--line); }
+
+/* 卡片：常驻 1px 边框零阴影，阴影只留给 hover */
+.news-body { box-shadow: none; }
+.news-body:hover { border-color: var(--line-strong); box-shadow: var(--ui-shadow-sm); }

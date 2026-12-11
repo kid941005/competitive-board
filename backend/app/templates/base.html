@@ -31,7 +31,18 @@
   <div class="shell{% if not signed_in %} shell-bare{% endif %}">
     {% if signed_in %}{% include "_sidebar.html" %}{% endif %}
     <div class="pane">
-      {% if signed_in %}{% include "_pagebar.html" %}{% endif %}
+      {% if signed_in %}
+      {# 页面头：分区标签 + 标题 + 数据摘要 + 页面级操作。摘要留空时不占高度。 #}
+      {% set section_label = '系统' if active in ('users', 'tokens', 'logs', 'admin_news', 'settings') else ('数据' if active in ('products', 'import', 'datasheet') else '看板') %}
+      <header class="pagebar">
+        <div class="pagebar-main">
+          <p class="pagebar-eyebrow">{% block page_eyebrow %}{{ section_label }}{% endblock %}</p>
+          <h1 class="pagebar-title">{{ page_title }}</h1>
+          <div class="pagebar-meta">{% block page_meta %}{% endblock %}</div>
+        </div>
+        <div class="pagebar-actions">{% block page_actions %}{% endblock %}</div>
+      </header>
+      {% endif %}
       {% block body %}{% endblock %}
       <footer class="appfoot">
         <span>竞品情报看板 · 压电领域友商参数对比</span>

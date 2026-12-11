@@ -1,6 +1,10 @@
 {% extends "base.html" %}
 {% block title %}导入规格书 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+型号不存在会自动建档<span class="dot" aria-hidden="true"></span>支持 PDF / TXT / Markdown<span class="dot" aria-hidden="true"></span>单文件 ≤ {{ max_upload_mb }} MB
+{% endblock %}
+
 {% block body %}
 <div id="cfg"
      data-entity="{{ entity_id or '' }}"

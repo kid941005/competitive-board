@@ -28,6 +28,7 @@ from fastapi.testclient import TestClient
 ADMIN_PW = "AdminPass123"
 STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
 CSS_PATH = STATIC / "ui.css"
+ROOT = Path(__file__).resolve().parent.parent.parent
 
 
 def _boot() -> TestClient:
@@ -178,3 +179,29 @@ def test_assets_are_served():
     assert c.get("/static/theme.js").status_code == 200
     assert c.get("/static/glisse.css").status_code == 404
     assert c.get("/static/glass.js").status_code == 404
+
+def test_page_header_system_and_stats():
+    """v1.12: 页面头分成 区块标签 / 标题 / 元信息 / 操作区，市场消息多一条统计带。"""
+    c = _boot()
+    html = c.get("/news").text
+    for needle in (
+        'class="pagebar-main"',
+        'class="pagebar-eyebrow"',
+        'class="pagebar-title"',
+        'class="pagebar-meta"',
+        'class="pagebar-actions"',
+        'class="statrow"',
+        'class="stat-label"',
+        'class="stat-value"',
+        'class="usercard"',
+        'class="iconbtn"',
+        'class="sidefoot"',
+    ):
+        assert needle in html, f"v1.12 页面头/统计条缺少 {needle!r}"
+    compare = c.get("/compare").text
+    assert 'class="pagebar-meta"' in compare, "对比页也要有页头元信息"
+    assert not (ROOT/"backend/app/templates/_pagebar.html").exists(), "旧页面条模板应已删除"
+    text = _css()
+    for needle in (".pagebar-eyebrow", ".pagebar-title", ".statrow {", ".stat-value",
+                   ".usercard", ".iconbtn", ".pagebar-actions"):
+        assert needle in text, f"ui.css 缺少 v1.12 规则 {needle!r}"
