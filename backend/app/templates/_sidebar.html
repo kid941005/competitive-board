@@ -1,0 +1,30 @@
+<aside class="sidebar">
+  <a class="brand" href="/news">
+    <span class="brand-mark" aria-hidden="true">竞</span>
+    <span class="brand-text">竞品情报看板</span>
+  </a>
+
+  <nav class="sidenav" aria-label="主导航">
+    <p class="navlabel">看板</p>
+    <a href="/news" class="{% if active == 'news' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h7"/></svg>市场消息</a>
+    <a href="/compare" class="{% if active == 'compare' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 3.5h4v9h-4zM9.5 3.5h4v9h-4z"/></svg>参数对比</a>
+    {% if can_write %}
+    <p class="navlabel">数据</p>
+    <a href="/datasheet" class="{% if active == 'datasheet' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5h6l2 2v9H4z"/><path d="M10 2.5v2h2"/></svg>导入规格书</a>
+    <a href="/import" class="{% if active == 'import' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.8v6.4M5.4 6.6 8 9.2l2.6-2.6"/><path d="M2.8 11.4v1.8h10.4v-1.8"/></svg>批量导入</a>
+    <a href="/products" class="{% if active == 'products' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 5.2 8 2.6l5.2 2.6v5.6L8 13.4 2.8 10.8z"/><path d="M8 8v5.4M2.8 5.2 8 8l5.2-2.8"/></svg>产品管理</a>
+    <a href="/admin/news" class="{% if active == 'admin_news' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.2h7.2v7.6H2.6z"/><path d="M9.8 6.4h3.6v4.2a1.2 1.2 0 0 1-1.2 1.2H9.8z"/></svg>消息源</a>
+    {% endif %}
+    {% if is_admin %}
+    <p class="navlabel">系统</p>
+    <a href="/admin/users" class="{% if active == 'users' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="5.6" r="2.3"/><path d="M3.4 13.2c.5-2.2 2.3-3.4 4.6-3.4s4.1 1.2 4.6 3.4"/></svg>账号管理</a>
+    <a href="/admin/tokens" class="{% if active == 'tokens' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.6" cy="8" r="2.4"/><path d="M8 8h5.4M11.4 8v2M13.2 8v1.6"/></svg>API 令牌</a>
+    <a href="/admin/logs" class="{% if active == 'logs' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.4 2.8h9.2v10.4H3.4z"/><path d="M5.6 6h4.8M5.6 8.4h4.8M5.6 10.8h2.8"/></svg>变更日志</a>
+    <a href="/admin/settings" class="{% if active == 'settings' %}on{% endif %}"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="1.9"/><path d="M8 2.4v1.4M8 12.2v1.4M2.4 8h1.4M12.2 8h1.4M4 4l1 1M11 11l1 1M12 4l-1 1M5 11l-1 1"/></svg>系统设置</a>
+    {% endif %}
+  </nav>
+
+  <div class="sidefoot">
+    <a class="sidefoot-link" href="/" title="回到首页"><svg class="nav-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 7.4 8 3l5.2 4.4"/><path d="M4.2 6.6v6.2h7.6V6.6"/></svg>首页</a>
+  </div>
+</aside>

@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}竞品参数对比{% endblock %}</title>
   {# 登录页、403、错误页天然没有会话，也就没有 CSRF 令牌 —— 这几个渲染点不传 csrf。
-     用 is defined 而不是直接取，否则换成 StrictUndefined 时会在这里炸。
-     需要令牌的页面由 _ctx() 统一注入，忘记传的后果是表单里渲染成空、提交时校验失败，
-     不会静默放行。 #}
+     用 is defined 而不是直接取，否则换成 StrictUndefined 时会在这里炸。 #}
   {% if csrf is defined and csrf %}<meta name="csrf-token" content="{{ csrf }}">{% endif %}
   {# 主题要在首个样式表之前定下来，否则深色用户会先看到一帧白底（FOUC）。
      这里只读 localStorage 并把解析结果写到 <html data-theme>，具体切换在 theme.js。 #}
@@ -20,33 +18,32 @@
         // auto 交给 CSS 的 prefers-color-scheme 媒体查询：无 JS 也能跟随系统
         el.setAttribute("data-theme", pref);
         el.setAttribute("data-theme-pref", pref);
-        // 玻璃层：先按已存偏好定一次，避免完整玻璃先闪一帧；
-        // auto 由 glass.js 检测软件渲染/滚动帧率后决定。
-        var g = "full";
-        var gp = localStorage.getItem("cib-glass");
-        if (gp === "lite") g = "lite";
-        else if (gp !== "full" && sessionStorage.getItem("cib-glass-auto") === "lite") g = "lite";
-        el.setAttribute("data-glass", g);
       } catch (e) {
         document.documentElement.setAttribute("data-theme", "light");
       }
     })();
   </script>
   <link rel="stylesheet" href="/static/app.css?v={{ asset_v }}">
-  <link rel="stylesheet" href="/static/glisse.css?v={{ asset_v }}">
+  <link rel="stylesheet" href="/static/ui.css?v={{ asset_v }}">
 </head>
 <body>
-  {% block body %}{% endblock %}
-  <footer class="appfoot">
-    <span>竞品情报看板 · 压电领域友商参数对比</span>
-    <span class="foot-meta">
-      <span class="req" title="排查问题时请提供此请求 ID">请求 ID <code>{{ request_id() or "-" }}</code></span>
-      <span class="ver" title="当前运行版本，升级后这里会跟着变">v{{ app_version }}</span>
-    </span>
-  </footer>
+  {% set signed_in = user is defined and user %}
+  <div class="shell{% if not signed_in %} shell-bare{% endif %}">
+    {% if signed_in %}{% include "_sidebar.html" %}{% endif %}
+    <div class="pane">
+      {% if signed_in %}{% include "_pagebar.html" %}{% endif %}
+      {% block body %}{% endblock %}
+      <footer class="appfoot">
+        <span>竞品情报看板 · 压电领域友商参数对比</span>
+        <span class="foot-meta">
+          <span class="req" title="排查问题时请提供此请求 ID">请求 ID <code>{{ request_id() or "-" }}</code></span>
+          <span class="ver" title="当前运行版本，升级后这里会跟着变">v{{ app_version }}</span>
+        </span>
+      </footer>
+    </div>
+  </div>
   <script src="/static/theme.js?v={{ asset_v }}" defer></script>
   <script src="/static/confirm.js?v={{ asset_v }}" defer></script>
-  <script src="/static/glass.js?v={{ asset_v }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -1,0 +1,180 @@
+"""界面层 ui.css 与应用外壳：引入顺序、令牌、组件规则必须真的存在。
+
+为什么单开：视觉层没有 Python 行为可测，一旦 base.html 忘记引入、或样式文件
+被误清空，全站会静默退回旧样式，页面不会报错。这里钉住「引入了、内容在」。
+
+设计方向：中性灰画布 + 白色面板 + 1px 发丝边框 + 靛蓝强调色，信息密度优先，
+不用渐变、不用 backdrop-filter（软件渲染下会把长列表滚动拖到 12fps）。
+取值参考 D:/dsh/codex/.ui-research/（shadcn/ui 语义令牌、Geist 灰阶、Primer 边框）。
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+_TMP = tempfile.mkdtemp(prefix="cib-ui-")
+os.environ["CIB_DATA_DIR"] = _TMP
+os.environ["CIB_ADMIN_PASSWORD"] = "AdminPass123"
+os.environ.pop("DATABASE_URL", None)
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.main import app
+from fastapi.testclient import TestClient
+
+ADMIN_PW = "AdminPass123"
+STATIC = Path(__file__).resolve().parent.parent / "app" / "static"
+CSS_PATH = STATIC / "ui.css"
+
+
+def _boot() -> TestClient:
+    client = TestClient(app)
+    client.__enter__()
+    r = client.post("/login", data={"username": "admin", "password": ADMIN_PW},
+                    follow_redirects=False)
+    assert r.status_code in (302, 303), r.status_code
+    return client
+
+
+def _css() -> str:
+    assert CSS_PATH.exists(), "界面层文件 ui.css 不存在"
+    return CSS_PATH.read_text(encoding="utf-8")
+
+
+def test_ui_layer_is_linked_after_app_css():
+    c = _boot()
+    html = c.get("/news").text
+    app_pos = html.find("/static/app.css")
+    ui_pos = html.find("/static/ui.css")
+    assert app_pos >= 0 and ui_pos >= 0, "base.html 必须同时引入 app.css 与 ui.css"
+    assert app_pos < ui_pos, "界面层必须排在 app.css 之后，才能覆盖设计令牌"
+    for gone in ("glisse.css", "liquid-glass.css", "/static/glass.js"):
+        assert gone not in html, f"旧材质层残留：{gone}"
+
+
+def test_app_shell_has_sidebar_and_pagebar():
+    c = _boot()
+    html = c.get("/news").text
+    for needle in (
+        'class="shell',
+        'class="sidebar"',
+        'class="sidenav"',
+        "看板",
+        "系统",
+        'class="pagebar"',
+        'class="pane"',
+        "参数对比",
+        'id="themeSelect"',
+    ):
+        assert needle in html, f"页面缺少应用外壳元素 {needle!r}"
+    assert 'class="topbar"' not in html, "顶部胶囊导航已被侧边栏取代"
+    assert "data-glass" not in html, "玻璃降级开关已随玻璃层一起移除"
+
+
+def test_login_page_uses_bare_shell():
+    c = TestClient(app)
+    with c:
+        html = c.get("/login").text
+    assert 'class="shell shell-bare"' in html, "登录页必须用无侧栏的外壳"
+    assert 'class="sidebar"' not in html
+
+
+def test_tokens_cover_light_and_dark():
+    text = _css()
+    for needle in (
+        "--bg:",
+        "--surface:",
+        "--surface-2:",
+        "--surface-3:",
+        "--line:",
+        "--line-strong:",
+        "--text-2:",
+        "--text-3:",
+        "--accent:",
+        "--best-bg:",
+        'data-theme="dark"',
+        "@media (prefers-color-scheme: dark)",
+        "--sidebar-w:",
+        "--pagebar-h:",
+        "--radius:",
+        "--control-h:",
+        "--ui-shadow-sm:",
+        "--ui-ring:",
+    ):
+        assert needle in text, f"ui.css 缺少 {needle!r}"
+    # 浅/深两套主色都必须写实值，不能让深色用户拿到浅色强调
+    assert "--accent: #4f46e5" in text
+    assert "--accent: #8b8ff8" in text
+
+
+def test_dense_table_rules():
+    text = _css()
+    for needle in (
+        ".table-wrap {",
+        ".matrix thead th {",
+        ".matrix thead th.metric-col",
+        ".metric-col {",
+        ".cell.best",
+        "border-collapse: separate",
+        "font-variant-numeric: tabular-nums",
+        "var(--pagebar-h)",
+    ):
+        assert needle in text, f"表格规则缺少 {needle!r}"
+
+
+def test_shell_and_component_rules():
+    text = _css()
+    for needle in (
+        ".shell {",
+        ".sidebar {",
+        ".sidenav a",
+        ".sidenav a.on",
+        ".pagebar {",
+        ".appfoot",
+        ".panel {",
+        ".btn",
+        ".ds-input",
+        ".ds-select",
+        ".tabs {",
+        ".tab.on",
+        '.switch input[type=\"checkbox\"]',
+        ".chip",
+        ".news-timeline {",
+        ".news-body",
+        ".news-day-head",
+        ":focus-visible",
+        "prefers-reduced-motion",
+    ):
+        assert needle in text, f"ui.css 缺少 {needle!r}"
+
+
+def test_no_blur_or_gradient_layers():
+    text = _css()
+    assert "backdrop-filter" not in text, (
+        "中性数据看板不走玻璃：backdrop-filter 在软件渲染下会把长列表滚动拖到 12fps"
+    )
+    assert "url(#lg-distort" not in text, "不应再引用 SVG 折射滤镜"
+    assert "lg-distort" not in text
+    assert len(text) > 25000, "界面层文件被误清空？"
+
+
+def test_responsive_breakpoints_present():
+    text = _css()
+    for bp in ("@media (min-width: 1500px)", "@media (max-width: 1100px)",
+               "@media (max-width: 900px)", "@media (max-width: 640px)"):
+        assert bp in text, f"ui.css 缺少断点 {bp!r}"
+    narrow = text[text.find("@media (max-width: 640px)"):]
+    assert "min-width: 240px" not in narrow, "窄屏不应保留桌面字段最小宽度"
+    assert "mask-image" in text, "窄屏横滑导航需要右缘渐隐"
+
+
+def test_assets_are_served():
+    c = _boot()
+    assert c.get("/static/ui.css").status_code == 200
+    assert "--sidebar-w" in c.get("/static/ui.css").text
+    assert c.get("/static/theme.js").status_code == 200
+    assert c.get("/static/glisse.css").status_code == 404
+    assert c.get("/static/glass.js").status_code == 404

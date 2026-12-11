@@ -10,7 +10,7 @@
 - **第一部分 · 友商关键词检索** —— `/admin/news` 可一键按友商公司名生成 Google News 检索源（中文名 / 英文名各一条），新增源语言默认中文，可切换英文或两者。
 - **第一部分 · Agent 推送（开放 API）** —— `POST /api/v1/news` 让 Agent / 脚本用 `ingest` 令牌把市场消息批量推进看板，支持 dry-run、幂等重试与去重（见 [API](#api)）。
 - **主题与自适应** —— 顶栏右侧可切「跟随系统 / 浅色 / 深色」，选择记在本机、即切即生效；≤640px 窄屏下顶栏换行、导航横向滑动、表单与卡片单列。
-- **液态玻璃界面** —— 按 [glisse](https://github.com/0kzh/glisse) 的设计语言重做视觉层：`glisse.css` 的 `--lg-*` 令牌（取自 glisse v1.0.2）、磨砂材质、上缘顶光与内侧发丝描边、固定极光壁纸，顶栏 / 面板 / 表格 / 登录卡 / 新闻卡统一玻璃质感；玻璃只上大面，滚动列表共用一条规则、不再叠折射层（软件渲染下会把滚动拖到 12fps）；无 GPU 或掉帧时自动切「流畅模式」退回近实心表面（`glass.js`），顶栏也可手动切换。字号比旧版整体大两档（正文 16px），窄屏导航与分段控件横滑并带右缘渐隐，不改原有布局契约。
+- **应用外壳与克制的中性界面** —— 左侧固定侧边栏（看板 / 数据 / 系统三组）+ 顶部页面条（标题、主题切换、账号与退出），内容区用中性灰画布、白色面板与 1px 发丝边框分层，强调色只保留一种靛蓝。界面层是独立的 ui.css（约 1,700 行）：语义令牌（画布 / 表面 / 三级文字 / 描边 / 强调 / 语义色，浅深两套）、表格吸顶表头与吸左指标列、数字等宽右对齐、最优格浅绿底、消息时间线卡片化、按钮与表单控件统一 34px（紧凑 28px）高度。不引入前端构建链、不用渐变与背景模糊，滚动性能不受影响；≤900px 收成顶部横条导航，≤640px 单列排布。
 - **结构化运行日志** —— 每个请求一行 JSON（时间 / 级别 / 请求 ID / 方法 / 路径 / 状态码 / 耗时 / 用户），请求 ID 同时回写响应头并显示在页脚，用户报问题时可直接对上日志（见 [运行日志](#运行日志)）。
 - **第二部分 · 性能参数横向对比**（`/compare`，P0）—— 三类压电器件、11 个型号、80+ 指标横向拉平：最优值高亮、差异 / 缺失过滤、溯源浮层、Excel / CSV / JSON 导出。
 
@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.10.0**（2026-12-10）。本版是**界面改版**：按 [glisse](https://github.com/0kzh/glisse) 的液态玻璃设计语言重做视觉层 —— 一套设计令牌（材质、圆角、控件三档高度 28 / 32 / 40）、磨砂玻璃面板与顶栏、iOS 风格分段控件与开关、表格吸顶表头与吸顶首列、市场消息时间线重排，并补齐手机宽度下的可发现性（对照表横滑提示、主导航边缘渐隐）。功能、数据与 `/api/v1` 的调用方式**完全不变**；玻璃只铺在大面上，软件渲染或手动切「流畅模式」时自动退回近不透明表面，滚动性能不受影响。
-> 变更明细见 [v1.10.0 发布说明](docs/releases/v1.10.0.md)。
+> 当前版本 **v1.11.0**（2026-12-11）。本版是**界面重构**：放弃液态玻璃，改成中性、克制、信息密度优先的看板风格 —— 新增左侧分组导航 + 顶部页面条的应用外壳，用 ui.css 统一语义令牌（浅深两套）、1px 发丝边框、吸顶表头与吸左指标列、等宽数字、单一强调色；市场消息改卡片流、登录页改居中卡片、窄屏收成顶部横条导航。功能、数据与 /api/v1 的调用方式**完全不变**，不引入前端构建链，也不再有背景模糊与降级开关。
+> 变更明细见 [v1.11.0 发布说明](docs/releases/v1.11.0.md)。
 
 ## 界面预览
 
@@ -61,7 +61,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.10.0
+  ghcr.io/kid941005/competitive-board:1.11.0
 ```
 
 镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
@@ -888,9 +888,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.10.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.11.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.10.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.11.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -934,19 +934,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.10.0
+  ghcr.io/kid941005/competitive-board:1.11.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.10.0 -t competitive-board:1.10.0 ./backend
+docker build --build-arg APP_VERSION=1.11.0 -t competitive-board:1.11.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.10.0
+  competitive-board:1.11.0
 ```
 
 ### 配置项在哪改
@@ -957,7 +957,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.10.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.11.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1039,7 +1039,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.10.0`（[发布说明](docs/releases/v1.10.0.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.11.0`（[发布说明](docs/releases/v1.11.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1081,7 +1081,7 @@ python tests/test_news_clip.py        # 10 项：手工补录（公众号字段�
 python tests/test_news_link.py        # 16 项：Google News 跳转页解析、按需跳转、后台回填、同原文合并、代理透传
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
-python tests/test_glisse_theme.py     #  7 项：材质层引入顺序、令牌与材质公式、降级分支、静态资源可访问、glass.js 可访问
+python tests/test_ui_theme.py        #  9 项：界面层引入顺序、语义令牌浅深两套、应用外壳（侧栏/页面条）、密集表格规则、无模糊层、响应式断点、静态资源（旧玻璃层已下线）
 python tests/test_news_fetch.py      #  2 项：抓取解压上限（gzip 炸弹拒绝 / 限内正常解码）
 python tests/test_audit_fixes.py     #  4 项：审计回归（导入 CSRF 降级、对比键盘可达、主题 auto、来源 URL 白名单）
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
@@ -1173,7 +1173,7 @@ backend/
 │   ├── news_link.py      原文链接解析：Google News 跳转页 → 真实地址（按需解析 + 后台回填）
 │   ├── news_sources.py   内置订阅源清单 + 按友商公司名生成检索源
 │   ├── templates/        登录 / 对比 / 市场消息 / 手工补录 / 规格书 / 批量导入 / 产品管理 / 账号 / 令牌 / 设置 / 403
-│   └── static/           app.css, glisse.css, glass.js, theme.js, filter.js, compare.js,
+│   └── static/           app.css, ui.css, theme.js, filter.js, compare.js,
 │                         products.js, datasheet.js, import.js, product-edit.js, news.js（零依赖）
 ├── tests/                test_compare / test_datasheet / test_datasheet_import
 │                         test_import_export / test_product_edit / test_api_v1
@@ -1183,7 +1183,7 @@ backend/
 │                         test_mcp_server（测 mcp/ 那一层，走真实 stdio + 假 API）
 │                         test_entity_meta / test_ui_contract / test_news / test_news_clip
 │                         test_backup_restore / test_news_fetch / test_audit_fixes / test_theme / test_logging
-│                         test_glisse_theme / test_news_push / test_news_company_sources
+│                         test_ui_theme / test_news_push / test_news_company_sources
 │                         js/test_datasheet_ui.js（Node + 最小 DOM 桩，无需浏览器）
 ├── tools/                make_sample_datasheet.py（生成合成规格书，用于验证识别链路）
 ├── scripts/              restore_backup.py（从备份 xlsx 恢复账号 / 令牌 / 系统参数）；align-entity-meta.py
