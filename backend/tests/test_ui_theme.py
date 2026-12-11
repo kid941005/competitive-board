@@ -264,3 +264,24 @@ def test_auth_and_state_pages_use_shell():
                    ".state-card", ".state-code", ".state-rows", ".state-actions",
                    ".shell-bare .statepage"):
         assert needle in text, f"ui.css 缺少状态页规则 {needle!r}"
+
+def test_dashboard_v2_skin_tokens_and_surfaces():
+    """v2: 深色侧栏 + 色相模块 + 分层卡片的驾驶舱皮肤（取代纯中性灰）。"""
+    c = _boot()
+    for path in ("/news", "/compare", "/products", "/admin/settings"):
+        assert c.get(path).status_code == 200, path
+    text = _css()
+    for needle in (
+        "--accent-grad:",
+        "--side-bg:",
+        "--hue-1:",
+        "--hue-4:",
+        "--stat-h:",
+        "linear-gradient(180deg, var(--side-bg)",
+        ".news-card",
+        "th.prod-col",
+        ".sidenav a.on",
+        ".news-body::before",
+    ):
+        assert needle in text, f"ui.css 缺少 v2 皮肤 {needle!r}"
+    assert "backdrop-filter" not in text, "v2 不用毛玻璃，避免掉帧"
