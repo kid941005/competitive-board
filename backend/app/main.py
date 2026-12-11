@@ -191,6 +191,27 @@ def _error_back(request: Request) -> str:
     return _safe_next(ref)
 
 
+def _page_shell(request: Request) -> dict:
+    """错误页也要有完整外壳：cookie 仍有效时补上侧栏与页面头需要的上下文。
+
+    异常是在依赖里抛出的，那一刻 request.state 还没被写入，所以这里按 cookie
+    自己解析一次会话。任何一步失败都当匿名处理 —— 补上下文绝不能把错误页变成 500。
+    """
+    token = request.cookies.get(auth.COOKIE_NAME)
+    if not token:
+        return {}
+    try:
+        with Session(engine) as session:
+            hit = auth.resolve_session(session, token)
+            if not hit:
+                return {}
+            user, auth_session = hit
+            return auth.view_ctx(user, auth_session)
+    except Exception:
+        log.warning("错误页无法解析会话，按匿名渲染", exc_info=True)
+        return {}
+
+
 @app.exception_handler(auth.PasswordChangeRequired)
 async def _on_password_change_required(request: Request, _exc: auth.PasswordChangeRequired):
     """被要求改密的账号：页面带去改密页，机器接口回 403。
@@ -244,9 +265,12 @@ async def _on_http_error(request: Request, exc: HTTPException):
                 request=request,
                 name="error.html",
                 context={
+                    **_page_shell(request),
                     "status": exc.status_code,
                     "message": exc.detail,
                     "back": back,
+                    "page_title": "操作没有完成",
+                    "active": "",
                 },
                 status_code=exc.status_code,
             )
@@ -311,9 +335,13 @@ async def _on_forbidden(request: Request, exc: auth.Forbidden):
             request=request,
             name="forbidden.html",
             context={
+                **_page_shell(request),
                 "required": exc.perm,
                 "role": exc.role,
                 "role_label": auth.ROLE_LABEL.get(exc.role, exc.role),
+                "back": _error_back(request),
+                "page_title": "权限不足",
+                "active": "",
             },
             status_code=403,
         )
@@ -335,10 +363,15 @@ async def _on_csrf(request: Request, _exc: auth.CsrfInvalid):
             request=request,
             name="forbidden.html",
             context={
+                **_page_shell(request),
                 "required": "csrf",
                 "role": "-",
                 "role_label": "会话校验失败",
                 "hint": "页面可能长时间未刷新，请返回上一页后重试。",
+                "back": _error_back(request),
+                "page_title": "权限不足",
+                "active": "",
+                "relogin": True,
             },
             status_code=403,
         )
@@ -360,8 +393,9 @@ async def _on_integrity(request: Request, _exc: IntegrityError):
         return templates.TemplateResponse(
             request=request,
             name="error.html",
-            context={"status": 409, "message": message,
-                     "back": _error_back(request)},
+            context={**_page_shell(request), "status": 409, "message": message,
+                     "page_title": "操作没有完成",
+                    "active": "", "back": _error_back(request)},
             status_code=409,
         )
     return JSONResponse({"detail": message, "code": "unique_conflict"}, status_code=409)

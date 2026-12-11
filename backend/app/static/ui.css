@@ -2336,3 +2336,388 @@ textarea:focus {
 
 .matrix thead th.metric-col { vertical-align: bottom; }
 .matrix thead th.metric-col .th-count { display: block; margin-top: 2px; color: var(--text-3); font-size: 11px; font-weight: 500; letter-spacing: 0; }
+
+
+/* ── 17. 登录页与状态页（403 / 错误）─────────────────────────────────────
+   这两类页面把外壳的排版语汇搬过来：同样的小写字距标签、标题层级、
+   1px 发丝边框与白面板，但它们没有侧栏与页面头（登录页无会话，状态页
+   可能连会话都没有），所以自带一套双栏 / 单卡片布局。 */
+
+/* 登录：左栏品牌与卖点，右栏表单；窄屏自动收成单列 */
+.auth {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr);
+  min-height: calc(100vh - 46px);
+  margin: 0 calc(var(--gutter) * -1) -8px;
+}
+
+.auth-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 46px 46px 30px;
+  border-right: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.auth-brand .brand-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.auth-brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  line-height: 1.25;
+}
+
+.auth-brand-text b {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.auth-brand-text span {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.auth-lead-wrap {
+  margin-top: 54px;
+}
+
+.auth-eyebrow {
+  margin: 0 0 8px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.auth-lead {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 650;
+  line-height: 1.34;
+  letter-spacing: -0.022em;
+}
+
+.auth-sub {
+  max-width: 30em;
+  margin: 14px 0 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.auth-points {
+  display: grid;
+  gap: 12px;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.auth-points li {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.auth-points b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.auth-main {
+  display: grid;
+  place-items: center;
+  padding: 40px 28px 44px;
+}
+
+.authcard {
+  width: 100%;
+  max-width: 392px;
+  padding: 26px 26px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.auth-meta {
+  margin: 6px 0 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.authcard .field {
+  margin-bottom: 12px;
+}
+
+.authcard .field > span {
+  margin-bottom: 5px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.authcard .field input {
+  height: var(--control-h);
+  font-size: 14px;
+}
+
+.authcard .loginerr {
+  margin: 10px 0 0;
+}
+
+.authcard .btn.block {
+  height: var(--control-h);
+  margin-top: 8px;
+  font-size: 14.5px;
+}
+
+.authcard-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.authcard-foot .theme-select {
+  height: var(--control-h-sm);
+  padding-left: 4px;
+  font-size: 12.5px;
+}
+
+.auth-ver {
+  margin-left: auto;
+  color: var(--text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态页：一张卡片装下状态码、原因、可操作项 */
+.shell-bare .statepage { padding-top: clamp(28px, 9vh, 96px); }
+.statepage {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 10px 0 24px;
+}
+
+.state-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--ui-shadow-sm);
+}
+
+.state-band {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+.state-code {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 58px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.state-headtext {
+  min-width: 0;
+}
+
+.state-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.state-sub {
+  margin: 5px 0 0;
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.65;
+}
+
+.state-rows {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 16px 22px;
+}
+
+.state-rows > div {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+
+.state-rows dt {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.state-rows dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+}
+
+.state-rows dd code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--surface-2);
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.state-hint {
+  margin: 0;
+  padding: 12px 22px;
+  border-top: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px 22px;
+  border-top: 1px solid var(--line);
+}
+
+.state-note {
+  margin: 0;
+  padding: 0 22px 18px;
+  color: var(--text-3);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+@media (max-width: 900px) {
+  .auth {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .auth-aside {
+    gap: 16px;
+    padding: 26px 22px 22px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .auth-lead-wrap {
+    margin-top: 10px;
+  }
+
+  .auth-lead {
+    font-size: 20px;
+  }
+
+  .auth-sub {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+
+  .auth-points {
+    display: none;
+  }
+
+  .auth-main {
+    padding: 22px 18px 30px;
+  }
+
+  .authcard {
+    max-width: none;
+    padding: 20px 18px 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .statepage {
+    padding: 4px 0 18px;
+  }
+
+  .state-band {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .state-code {
+    min-width: 50px;
+    height: 32px;
+    font-size: 13.5px;
+  }
+
+  .state-title {
+    font-size: 15.5px;
+  }
+
+  .state-rows {
+    padding: 14px 16px;
+  }
+
+  .state-rows > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .state-hint,
+  .state-actions {
+    padding: 14px 16px;
+  }
+
+  .state-note {
+    padding: 0 16px 14px;
+  }
+}

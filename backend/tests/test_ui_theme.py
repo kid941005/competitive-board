@@ -236,3 +236,31 @@ def test_admin_pages_adopt_header_system():
     shell = c.get("/news").text
     assert "scrollLeft += r.left - b.left" in shell, "窄屏要把当前导航滚进可视区"
 
+
+def test_auth_and_state_pages_use_shell():
+    """v1.13: 登录页、403 与错误页也套同一套外壳与卡片规范。"""
+    anon = TestClient(app)
+    anon.__enter__()
+    login = anon.get("/login").text
+    for needle in ('class="auth"', 'class="auth-aside"', 'auth-lead', 'authcard',
+                   'id="themeSelect"', 'class="auth-points"'):
+        assert needle in login, f"登录页缺少 {needle!r}"
+    assert 'class="pagebar"' not in login, "未登录页不应有侧栏外壳"
+
+    err = anon.get("/no-such-page", headers={"accept": "text/html"})
+    assert err.status_code == 404, err.status_code
+    page = err.text
+    for needle in ('class="state-card"', 'state-code', "页面不存在", "状态码", "请求 ID",
+                   'class="state-actions"'):
+        assert needle in page, f"错误页缺少 {needle!r}"
+    assert "shell-bare" in page, "未登录错误页要退成无侧栏外壳"
+
+    forbidden = (ROOT / "backend/app/templates/forbidden.html").read_text(encoding="utf-8")
+    for needle in ("state-card", "state-code", "没有权限执行这个操作", "需要权限"):
+        assert needle in forbidden, f"403 模板缺少 {needle!r}"
+
+    text = _css()
+    for needle in (".auth {", ".authcard {", ".auth-points", ".statepage",
+                   ".state-card", ".state-code", ".state-rows", ".state-actions",
+                   ".shell-bare .statepage"):
+        assert needle in text, f"ui.css 缺少状态页规则 {needle!r}"

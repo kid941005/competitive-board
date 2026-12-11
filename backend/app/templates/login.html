@@ -2,35 +2,61 @@
 {% block title %}登录 · 竞品情报看板{% endblock %}
 
 {% block body %}
-<main class="loginwrap">
-  <form class="logincard" method="post" action="/login">
-    <div class="loginbrand">
-      <span class="brand-mark"></span>
-      <div>
-        <h1>竞品情报看板</h1>
-        <p>压电领域友商参数对比</p>
-      </div>
+<main class="auth">
+  <section class="auth-aside">
+    <div class="auth-brand">
+      <span class="brand-mark">竞</span>
+      <span class="auth-brand-text"><b>竞品情报看板</b><span>压电领域友商参数对比</span></span>
     </div>
 
-    <input type="hidden" name="next" value="{{ next }}">
+    <div class="auth-lead-wrap">
+      <p class="auth-eyebrow">参数情报工作台</p>
+      <h1 class="auth-lead">把友商的参数，<br>摊在同一张表上。</h1>
+      <p class="auth-sub">型号、指标、规格书原文与市场消息在一处对齐，每一格都能追回来源。</p>
+    </div>
 
-    <label class="field">
-      <span>账号</span>
-      <input type="text" name="username" autocomplete="username" autofocus required>
-    </label>
+    <ul class="auth-points">
+      <li><b>参数对比</b><span>跨型号同屏对照，差异与最优值一眼可见</span></li>
+      <li><b>规格书建档</b><span>上传 PDF 自动识别参数，逐项复核后入库</span></li>
+      <li><b>市场消息</b><span>多源 RSS 定时抓取，按事件归并成时间线</span></li>
+    </ul>
+  </section>
 
-    <label class="field">
-      <span>密码</span>
-      <input type="password" name="password" autocomplete="current-password" required>
-    </label>
+  <section class="auth-main">
+    <form class="authcard" method="post" action="/login">
+      <input type="hidden" name="next" value="{{ next }}">
 
-    {% if error %}
-    <p class="loginerr">{{ error }}</p>
-    {% endif %}
+      <p class="auth-eyebrow">账号登录</p>
+      <h2 class="auth-title">登录看板</h2>
+      <p class="auth-meta">使用管理员分配的账号登录，本系统不开放自助注册。</p>
 
-    <button type="submit" class="btn block">登录</button>
+      <label class="field">
+        <span>账号</span>
+        <input type="text" name="username" autocomplete="username" autofocus required>
+      </label>
 
-    <p class="loginhint">账号由管理员创建，本系统不开放自助注册。</p>
-  </form>
+      <label class="field">
+        <span>密码</span>
+        <input type="password" name="password" autocomplete="current-password" required>
+      </label>
+
+      {% if error %}
+      <p class="loginerr">{{ error }}</p>
+      {% endif %}
+
+      <button type="submit" class="btn block">登录</button>
+
+      <div class="authcard-foot">
+        <label class="theme-pick" title="主题">
+          <select id="themeSelect" class="theme-select" aria-label="主题">
+            <option value="auto">跟随系统</option>
+            <option value="light">浅色</option>
+            <option value="dark">深色</option>
+          </select>
+        </label>
+        <span class="auth-ver">v{{ app_version }}</span>
+      </div>
+    </form>
+  </section>
 </main>
 {% endblock %}

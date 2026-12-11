@@ -1,23 +1,39 @@
 {% extends "base.html" %}
 {% block title %}403 · 权限不足{% endblock %}
+{% block page_eyebrow %}错误 · 403{% endblock %}
 
 {% block body %}
-<main class="empty-state forbid">
-  <h1>403 · 权限不足</h1>
-  <p>
-    当前身份为 <b>{{ role_label }}</b>，没有执行该操作所需的权限
-    <code>{{ required }}</code>。
-  </p>
-  {# hint 与 user 都是可选变量：权限不足（已登录）时两者都不传，
-     会话校验失败时传 hint。用 is defined 判断，否则换成 StrictUndefined 会在这里炸。
-     user 缺省即「没有可信身份」，此时给一个重新登录的入口。 #}
-  {% if hint is defined and hint %}
-  <p class="forbid-hint">{{ hint }}</p>
-  {% endif %}
-  <p>
-    <a href="/news">返回市场消息</a>
-    {% if not (user is defined and user) %}· <a href="/login">重新登录</a>{% endif %}
-  </p>
-  <p class="forbid-note">需要更高权限请联系管理员调整账号角色。</p>
+<main class="statepage">
+  <article class="state-card">
+    <div class="state-band">
+      <span class="state-code">403</span>
+      <div class="state-headtext">
+        <h2 class="state-title">没有权限执行这个操作</h2>
+        <p class="state-sub">当前身份为 <b>{{ role_label }}</b>，缺少这一步所需的权限位。</p>
+      </div>
+    </div>
+
+    <dl class="state-rows">
+      <div><dt>当前身份</dt><dd>{{ role_label }}</dd></div>
+      <div><dt>需要权限</dt><dd><code>{{ required }}</code></dd></div>
+    </dl>
+
+    {% if hint is defined and hint %}
+    <p class="state-hint">{{ hint }}</p>
+    {% endif %}
+
+    <div class="state-actions">
+      {# hint 与 user 都是可选变量：权限不足（已登录）时两者都不传，
+         会话校验失败时传 hint 与 relogin。用 is defined 判断，
+         否则换成 StrictUndefined 会在这里炸。 #}
+      <a class="btn" href="{{ back if back is defined and back else '/news' }}">返回上一页</a>
+      <a class="btn ghost" href="/news">回到市场消息</a>
+      {% if (relogin is defined and relogin) or not (user is defined and user) %}
+      <a class="btn ghost" href="/login">重新登录</a>
+      {% endif %}
+    </div>
+
+    <p class="state-note">需要更高权限时，联系管理员调整账号角色；改完角色后重新登录一次即可生效。</p>
+  </article>
 </main>
 {% endblock %}
