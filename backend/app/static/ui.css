@@ -2762,6 +2762,14 @@ textarea:focus {
   --hue-2: #0891b2;
   --hue-3: #d97706;
   --hue-4: #db2777;
+  --hue-5: #059669;
+  --hue-6: #2563eb;
+  --hue-7: #9333ea;
+  --hue-8: #c2410c;
+  --hue-9: #be123c;
+  --hue-10: #0e7490;
+  --hue-11: #4d7c0f;
+  --hue-12: #a21caf;
 
   --best-bg: #e4f7ec;
   --best-fg: #04663f;
@@ -2809,6 +2817,14 @@ textarea:focus {
   --hue-2: #38bdf8;
   --hue-3: #fbbf24;
   --hue-4: #f472b6;
+  --hue-5: #34d399;
+  --hue-6: #60a5fa;
+  --hue-7: #c084fc;
+  --hue-8: #fb923c;
+  --hue-9: #f87171;
+  --hue-10: #22d3ee;
+  --hue-11: #a3e635;
+  --hue-12: #e879f9;
 
   --best-bg: rgba(16, 185, 129, 0.14);
   --best-fg: #6ee7b7;
@@ -2844,6 +2860,14 @@ textarea:focus {
     --hue-2: #38bdf8;
     --hue-3: #fbbf24;
     --hue-4: #f472b6;
+  --hue-5: #34d399;
+  --hue-6: #60a5fa;
+  --hue-7: #c084fc;
+  --hue-8: #fb923c;
+  --hue-9: #f87171;
+  --hue-10: #22d3ee;
+  --hue-11: #a3e635;
+  --hue-12: #e879f9;
     --best-bg: rgba(16, 185, 129, 0.14);
     --best-fg: #6ee7b7;
     --best-line: rgba(16, 185, 129, 0.3);
@@ -3270,14 +3294,11 @@ th.metric-col {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 42%, transparent), color-mix(in srgb, var(--accent-2) 16%, transparent) 70%, transparent);
 }
 
+/* 色相由消息源决定：模板按 source_id 落 --card-h 内联变量，
+   同一来源全站一色，跨天跨滚动批也不变色（不再按位置轮转） */
 .news-card {
   --card-h: var(--hue-1);
 }
-
-.news-card:nth-of-type(4n + 1) { --card-h: #4f46e5; }
-.news-card:nth-of-type(4n + 2) { --card-h: #0891b2; }
-.news-card:nth-of-type(4n + 3) { --card-h: #d97706; }
-.news-card:nth-of-type(4n + 4) { --card-h: #db2777; }
 
 .news-rail::before {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--card-h) 18%, transparent);

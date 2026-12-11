@@ -321,6 +321,25 @@ def test_news_page_renders_timeline_and_requires_login():
     anon.__exit__(None, None, None)
 
 
+def test_news_card_hue_follows_source():
+    """色条按消息源固定：同一来源跨日期同色，不同来源换色（不按位置轮转）。"""
+    client, _csrf = _boot()
+    with Session(engine) as session:
+        first = _add_source(session, name="配色源甲", url="https://example.com/color-a/")
+        second = _add_source(session, name="配色源乙", url="https://example.com/color-b/")
+        _seed_items(session, first, 2)
+        _seed_items(session, second, 2)
+        first_id, second_id = first.id, second.id
+
+    hues = {sid: "--card-h: var(--hue-%d)" % (1 + sid % 12) for sid in (first_id, second_id)}
+    assert len(set(hues.values())) == 2
+    for sid, hue in hues.items():
+        html = client.get("/news/items?limit=10&source=%d" % sid).json()["html"]
+        assert html.count(hue) == 2
+        # 同一页里不应混入别的色相，色条只跟来源走
+        assert "--card-h: var(--hue-" not in html.replace(hue, "")
+    client.__exit__(None, None, None)
+
 def test_entity_filter_and_options():
     client, _csrf = _boot()
     with Session(engine) as session:

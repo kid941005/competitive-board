@@ -3,7 +3,8 @@
    版式参考 aihot.news：左侧时刻 + 时间轴圆点 + 右侧卡片。
    圆点与竖线由 CSS 画，这里只给结构。 #}
 {% macro card(item) %}
-<article class="news-card" data-day="{{ item.day }}" data-lang="{{ item.lang }}">
+<article class="news-card" data-day="{{ item.day }}" data-lang="{{ item.lang }}"
+         style="--card-h: var(--hue-{{ 1 + item.source_id % 12 }})">
   <div class="news-time">
     <time datetime="{{ item.published_iso }}" title="{{ item.published_full }}">{{ item.published_hm }}</time>
   </div>

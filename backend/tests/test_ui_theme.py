@@ -276,6 +276,8 @@ def test_dashboard_v2_skin_tokens_and_surfaces():
         "--side-bg:",
         "--hue-1:",
         "--hue-4:",
+        "--hue-8:",
+        "--hue-12:",
         "--stat-h:",
         "linear-gradient(180deg, var(--side-bg)",
         ".news-card",

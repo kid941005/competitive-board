@@ -426,7 +426,7 @@ def query_items(
     after = decode_cursor(cursor)
 
     stmt = (
-        select(NewsItem, NewsSource.name, NewsSource.url, Entity.name)
+        select(NewsItem, NewsSource.id, NewsSource.name, NewsSource.url, Entity.name)
         .join(NewsSource, NewsItem.source_id == NewsSource.id)
         .outerjoin(Entity, NewsItem.entity_id == Entity.id)
     )
@@ -459,11 +459,12 @@ def query_items(
             "published_label": fmt_local(item.published_at, "%m-%d %H:%M"),
             "published_full": fmt_local(item.published_at, "%Y-%m-%d %H:%M"),
             "published_iso": iso_utc(item.published_at) or "",
+            "source_id": source_id,
             "source_name": source_name,
             "source_url": source_url,
             "entity_name": entity_name,
         }
-        for item, source_name, source_url, entity_name in rows
+        for item, source_id, source_name, source_url, entity_name in rows
     ]
     # 日期分组键在这里补，模板只负责排版
     for item in items:
