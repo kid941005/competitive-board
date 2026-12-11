@@ -1,12 +1,40 @@
 {% extends "base.html" %}
 {% block title %}消息源管理 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+{{ sources|length }} 个源<span class="dot" aria-hidden="true"></span>{{ sources|selectattr('enabled')|list|length }} 个启用<span class="dot" aria-hidden="true"></span>累计 {{ counts.values()|sum }} 条消息
+{% endblock %}
+
+{% block page_actions %}
+<a class="btn ghost sm" href="/news" title="看抓取到的消息">看市场消息</a>
+<a class="btn sm" href="#add-source" title="跳到新增表单">新增源</a>
+{% endblock %}
+
 {% block body %}
 
 {% if ok %}<p class="flash ok">{{ ok }}</p>{% endif %}
 {% if err %}<p class="flash err">{{ err }}</p>{% endif %}
 
-<section class="panel">
+<div class="statrow">
+  <div class="stat">
+    <span class="stat-label">消息源</span>
+    <span class="stat-value">{{ sources|length }}<span class="unit">个</span></span>
+    <span class="stat-sub">{{ sources|selectattr('enabled')|list|length }} 个启用</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">累计消息</span>
+    <span class="stat-value">{{ counts.values()|sum }}<span class="unit">条</span></span>
+    <span class="stat-sub">全部源入库总数</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">抓取异常</span>
+    <span class="stat-value">{{ sources|selectattr('last_status', 'equalto', 'error')|list|length }}<span class="unit">个</span></span>
+    <span class="stat-sub">上次抓取失败，点「抓取」重试</span>
+  </div>
+</div>
+
+<div class="formgrid">
+<section class="panel" id="add-source">
   <div class="panel-head">
     <h2>新增消息源</h2>
     <span class="hint">填 RSS / Atom 地址即可；同一名称或地址只能登记一次</span>
@@ -61,6 +89,8 @@
   </form>
 </section>
 
+</div>
+
 <section class="panel">
   <div class="panel-head">
     <h2>全部消息源</h2>
@@ -77,12 +107,15 @@
         <span class="hint">{% if s.kind == 'manual' %}手工补录源 · 没有 feed 地址，不参与自动抓取{% else %}Agent 推送源 · 由开放 API 写入，不参与自动抓取{% endif %}</span>
       </div>
       {% else %}
-      <form method="post" action="/admin/news/{{ s.id }}/update" class="source-row">
+      <form id="srcform-{{ s.id }}" method="post" action="/admin/news/{{ s.id }}/update" class="source-form">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <div class="source-row">
         <input type="text" name="name" class="ds-input" value="{{ s.name }}" required maxlength="120"
                aria-label="名称">
         <input type="url" name="url" class="ds-input" value="{{ s.url }}" required maxlength="500"
                aria-label="Feed 地址">
+        </div>
+        <div class="source-row">
         <select name="lang" class="ds-select" aria-label="语言">
           {% for code, label in langs.items() %}
           <option value="{{ code }}"{% if s.lang == code %} selected{% endif %}>{{ label }}</option>
@@ -97,7 +130,7 @@
         <label class="ds-check-line">
           <input type="checkbox" name="enabled" value="1"{% if s.enabled %} checked{% endif %}> 启用
         </label>
-        <button type="submit" class="btn sm">保存</button>
+        </div>
       </form>
       {% endif %}
 
@@ -112,6 +145,7 @@
         </span>
         <span class="source-btns">
           {% if s.kind not in ('manual', 'push') %}
+          <button type="submit" form="srcform-{{ s.id }}" class="btn sm">保存</button>
           <form method="post" action="/admin/news/{{ s.id }}/refresh" class="inline-form">
             <input type="hidden" name="_csrf" value="{{ csrf }}">
             <button type="submit" class="btn ghost sm">抓取</button>

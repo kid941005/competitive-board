@@ -205,3 +205,34 @@ def test_page_header_system_and_stats():
     for needle in (".pagebar-eyebrow", ".pagebar-title", ".statrow {", ".stat-value",
                    ".usercard", ".iconbtn", ".pagebar-actions"):
         assert needle in text, f"ui.css 缺少 v1.12 规则 {needle!r}"
+
+
+def test_admin_pages_adopt_header_system():
+    """v1.13: 数据源 / 导入 / 规格书 / 设置四页也套页面头，列表与表单按同一套规范排。"""
+    c = _boot()
+    news = c.get("/admin/news").text
+    for needle in (
+        'class="pagebar-meta"',
+        'class="pagebar-actions"',
+        'class="statrow"',
+        'class="formgrid"',
+        'id="add-source"',
+        'class="source-form"',
+        'srcform-',
+    ):
+        assert needle in news, f"数据源页缺少 {needle!r}"
+    imp = c.get("/import").text
+    assert 'class="pagebar-actions"' in imp
+    assert "/api/import/template.xlsx" in imp, "模板下载应移到页头操作区"
+    assert "下载模板</h2>" not in imp, "「下载模板」面板应已并入页头"
+    ds = c.get("/datasheet").text
+    assert 'class="statrow"' in ds and "已建档型号" in ds
+    st = c.get("/admin/settings").text
+    assert 'class="pagebar-meta"' in st
+    assert 'id="settingsForm"' in st and 'form="settingsForm"' in st, "保存全部要能挂在页头"
+    text = _css()
+    for needle in (".formgrid {", ".source-form {", ".pane > .pagebar {", ".pane > .appfoot"):
+        assert needle in text, f"ui.css 缺少 v1.13 规则 {needle!r}"
+    shell = c.get("/news").text
+    assert "scrollLeft += r.left - b.left" in shell, "窄屏要把当前导航滚进可视区"
+

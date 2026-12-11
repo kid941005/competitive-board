@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.12.0**（2026-12-11）。本版在 v1.11.0 的中性看板骨架上做**信息层级精修**：页面头拆成「区块标签 / 标题 / 元信息 / 操作区」，市场消息加四张指标卡（消息总数、来源、覆盖公司、时间跨度），账号与主题切换移到侧栏底部；表格换成 12px 表头、8×12 单元格内距、整格左缘差异标记，描边由实色灰改为 alpha 黑（叠在灰底上不脏），图例色块补描边。功能、数据与 /api/v1 的调用方式**完全不变**，仍不引入前端构建链。
-> 变更明细见 [v1.12.0 发布说明](docs/releases/v1.12.0.md)。
+> 当前版本 **v1.13.0**（2026-12-11）。v1.12 定下页面头与表格密度，这一版把同一套规范铺到**数据源、导入、规格书、设置**四个工作页：每页都有区块标签 / 标题 / 元信息 / 操作区，数据源页补统计带并把编辑表单拆成两行，规格书页补建档概览，设置页可从页头直接保存；同时把页脚压到视口底部、正文与页面头留出 18px、窄屏导航自动滚到当前页。功能、数据与 /api/v1 的调用方式**完全不变**，仍不引入前端构建链。
+> 变更明细见 [v1.13.0 发布说明](docs/releases/v1.13.0.md)。
 
 ## 界面预览
 
@@ -44,6 +44,22 @@
 **手工补录（`/news/clip`）** —— 批量贴链接，抓标题 / 摘要 / 发布时间入库，重复链接自动跳过。
 
 ![手工补录](docs/images/news-clip.png)
+
+**数据源管理（`/admin/news`）** —— 每个源一张卡：名称 / Feed 地址 / 语言 / 归属公司，下面一行是抓取状态与保存、抓取、停用、删除。
+
+![数据源管理](docs/images/sources.png)
+
+**规格书建档（`/datasheet`）** —— 上传 PDF 后自动识别指标，复核勾选后入库；页头先给已建档规模。
+
+![规格书建档](docs/images/datasheet.png)
+
+**表格导入（`/import`）** —— 模板下载移到页头，正文只留上传与列说明。
+
+![表格导入](docs/images/import.png)
+
+**系统设置（`/admin/settings`）** —— 按组分的设置卡，页头可直接保存全部。
+
+![系统设置](docs/images/settings.png)
 
 ---
 
@@ -61,7 +77,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.12.0
+  ghcr.io/kid941005/competitive-board:1.13.0
 ```
 
 镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
@@ -888,9 +904,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.12.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.13.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.12.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.13.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -934,19 +950,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.12.0
+  ghcr.io/kid941005/competitive-board:1.13.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.12.0 -t competitive-board:1.12.0 ./backend
+docker build --build-arg APP_VERSION=1.13.0 -t competitive-board:1.13.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.12.0
+  competitive-board:1.13.0
 ```
 
 ### 配置项在哪改
@@ -957,7 +973,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.12.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.13.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1039,7 +1055,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.12.0`（[发布说明](docs/releases/v1.12.0.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.13.0`（[发布说明](docs/releases/v1.13.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1081,7 +1097,7 @@ python tests/test_news_clip.py        # 10 项：手工补录（公众号字段�
 python tests/test_news_link.py        # 16 项：Google News 跳转页解析、按需跳转、后台回填、同原文合并、代理透传
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
-python tests/test_ui_theme.py        # 10 项：界面层引入顺序、语义令牌浅深两套、应用外壳（侧栏/页面头）、页面头四段与统计条、密集表格规则、无模糊层、响应式断点、静态资源（旧玻璃层已下线）
+python tests/test_ui_theme.py        # 11 项：界面层引入顺序、语义令牌浅深两套、应用外壳（侧栏/页面头）、页面头四段与统计条、四个工作页的页面头与统计带、密集表格规则、无模糊层、响应式断点、静态资源（旧玻璃层已下线）
 python tests/test_news_fetch.py      #  2 项：抓取解压上限（gzip 炸弹拒绝 / 限内正常解码）
 python tests/test_audit_fixes.py     #  4 项：审计回归（导入 CSRF 降级、对比键盘可达、主题 auto、来源 URL 白名单）
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
@@ -1089,7 +1105,7 @@ node tests/js/test_filter.js          #  8 项：关键词过滤纯逻辑（与�
 # 注意：每个测试文件必须独立进程运行（共享 CIB_DATA_DIR，合并跑会互相污染）
 ```
 
-当前自动化测试共 **465 项**（后端 445 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
+当前自动化测试共 **466 项**（后端 446 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
 
 - **对比逻辑**：最优值方向与并列、单一值不给最优、`target`/文本指标不判定、缺失不计零、容差不误判、完整度、指标按大类裁剪、CSV 导入四类错误
 - **规格书识别**：脚注防护、单位换算、**L/min 与 µL/min 必须换算而不是原样落库**、**紧贴数值的是别的单位时宁可不取**、**短英文别名不命中单词内部（kp ⊄ kPa）**、区间取上限（确认写入时温度会补出下限）、修饰语降权、别名不重复计数、多页页码

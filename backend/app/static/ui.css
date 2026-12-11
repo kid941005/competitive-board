@@ -2308,3 +2308,31 @@ textarea:focus {
 /* 卡片：常驻 1px 边框零阴影，阴影只留给 hover */
 .news-body { box-shadow: none; }
 .news-body:hover { border-color: var(--line-strong); box-shadow: var(--ui-shadow-sm); }
+/* 表单并排：宽屏两列，窄屏单列（消息源页 新增 / 按公司生成 两张卡） */
+.formgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+.formgrid > .panel { margin: 0; }
+@media (max-width: 900px) { .formgrid { grid-template-columns: 1fr; } }
+/* ── 16. 页面骨架与后台表单（v1.13） ─────────────────────────────────── */
+/* 短页也把页脚压到底部 */
+.pane { min-height: 100vh; }
+.pane > .appfoot { margin-top: auto; }
+/* 页面头与正文之间留出呼吸间距（第一个内容块） */
+.pane > .pagebar { margin-bottom: 18px; }
+.formgrid > .panel { align-self: start; }
+
+/* 消息源行：两行结构，第一行 名称+地址，第二行 语言/归属/启用/保存 */
+.source-form { display: flex; flex-direction: column; gap: 8px; }
+.source-form .source-row + .source-row { gap: 10px; }
+.source-row .ds-input[name="name"] { flex: 0 1 240px; }
+.source-row .ds-input[name="url"] { flex: 1 1 360px; }
+.source-item { padding: 12px 14px; background: var(--surface); }
+.source-item + .source-item { margin-top: 8px; }
+.source-item:hover { border-color: var(--line-strong); }
+.source-foot { padding-top: 2px; }
+@media (max-width: 640px) {
+  .source-row .ds-input[name="name"], .source-row .ds-input[name="url"] { flex: 1 1 100%; }
+  .source-form .source-row > .btn { margin-left: 0; }
+}
+
+.matrix thead th.metric-col { vertical-align: bottom; }
+.matrix thead th.metric-col .th-count { display: block; margin-top: 2px; color: var(--text-3); font-size: 11px; font-weight: 500; letter-spacing: 0; }

@@ -5,6 +5,10 @@
 型号不存在会自动建档<span class="dot" aria-hidden="true"></span>支持 PDF / TXT / Markdown<span class="dot" aria-hidden="true"></span>单文件 ≤ {{ max_upload_mb }} MB
 {% endblock %}
 
+{% block page_actions %}
+<a class="btn ghost sm" href="/products" title="已建档的型号与公司">已建档型号</a>
+{% endblock %}
+
 {% block body %}
 <div id="cfg"
      data-entity="{{ entity_id or '' }}"
@@ -12,6 +16,24 @@
      data-max-mb="{{ max_upload_mb }}"
      data-product-total="{{ product_total }}"
      hidden></div>
+
+<div class="statrow">
+  <div class="stat">
+    <span class="stat-label">已建档型号</span>
+    <span class="stat-value">{{ product_total }}<span class="unit">个</span></span>
+    <span class="stat-sub">识别到的参数会挂到型号上</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">可选公司</span>
+    <span class="stat-value">{{ companies|length }}<span class="unit">家</span></span>
+    <span class="stat-sub">列表里没有就现场新建</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">单文件上限</span>
+    <span class="stat-value">{{ max_upload_mb }}<span class="unit">MB</span></span>
+    <span class="stat-sub">支持 PDF / TXT / Markdown</span>
+  </div>
+</div>
 
 <section class="panel">
   <div class="panel-head">
@@ -76,6 +98,17 @@
 
   <p class="ds-status" id="dsStatus"></p>
   <p class="ds-msg" id="uploadMsg"></p>
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>识别后怎么入库</h2>
+  </div>
+  <ul class="plainlist">
+    <li>解析出的指标按<strong>置信度</strong>预勾选，低于阈值的留给你人工确认；阈值在「系统设置 → 规格书」里调。</li>
+    <li>型号不存在会自动建档，公司从下拉里选，也可以用「+ 新建公司」现场加一个。</li>
+    <li>复核时取消勾选的指标不会写入，下一次对比仍然显示「未公开」，可以随时重新上传补齐。</li>
+  </ul>
 </section>
 
 <section class="panel" id="reviewPanel" hidden>

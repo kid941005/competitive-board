@@ -5,18 +5,12 @@
 支持 .xlsx / .xlsm / .csv<span class="dot" aria-hidden="true"></span>表头顺序不限<span class="dot" aria-hidden="true"></span>导入前会先校验再落库
 {% endblock %}
 
-{% block body %}
+{% block page_actions %}
+<a class="btn ghost sm" href="/api/import/template.xlsx">下载 Excel 模板</a>
+<a class="btn ghost sm" href="/api/import/template">下载 CSV 模板</a>
+{% endblock %}
 
-<section class="panel">
-  <div class="panel-head">
-    <h2>下载模板</h2>
-    <span class="hint">Excel 模板带「填写说明」页，建议直接用</span>
-  </div>
-  <div class="import-actions">
-    <a class="btn" href="/api/import/template.xlsx">下载 Excel 模板（.xlsx）</a>
-    <a class="btn ghost" href="/api/import/template">下载 CSV 模板（.csv）</a>
-  </div>
-</section>
+{% block body %}
 
 <section class="panel">
   <div class="panel-head">

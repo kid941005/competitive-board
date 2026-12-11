@@ -1,12 +1,20 @@
 {% extends "base.html" %}
 {% block title %}系统设置 · 竞品情报看板{% endblock %}
 
+{% block page_meta %}
+{{ groups|length }} 组设置<span class="dot" aria-hidden="true"></span>{{ items|length }} 项可调<span class="dot" aria-hidden="true"></span>保存后立即生效，无需重启
+{% endblock %}
+
+{% block page_actions %}
+<button type="submit" form="settingsForm" class="btn sm">保存全部</button>
+{% endblock %}
+
 {% block body %}
 
 {% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
 {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
 
-<form method="post" action="/admin/settings">
+<form id="settingsForm" method="post" action="/admin/settings">
   <input type="hidden" name="_csrf" value="{{ csrf }}">
 
   {% for group in groups %}

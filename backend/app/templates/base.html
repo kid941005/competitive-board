@@ -53,6 +53,17 @@
       </footer>
     </div>
   </div>
+  <script nonce="{{ request.state.csp_nonce | default('', true) }}">
+    // 窄屏导航是横向滚动条：把当前页滚进可视区，否则看不到自己在哪一节
+    document.addEventListener('DOMContentLoaded', function () {
+      var on = document.querySelector('.sidenav a.on');
+      if (!on) return;
+      var box = on.closest('.sidenav');
+      if (!box || box.scrollWidth <= box.clientWidth + 1) return;
+      var r = on.getBoundingClientRect(), b = box.getBoundingClientRect();
+      if (r.left < b.left || r.right > b.right) box.scrollLeft += r.left - b.left - 16;
+    });
+  </script>
   <script src="/static/theme.js?v={{ asset_v }}" defer></script>
   <script src="/static/confirm.js?v={{ asset_v }}" defer></script>
   {% block scripts %}{% endblock %}
