@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.13.1**（2026-12-11）。v1.12/v1.13 给看板与四个工作页做了页面头与密度，这一版把**登录页、403 权限页、错误页**也并入同一套外壳：登录页改成左品牌卖点、右登录卡的两栏；403 与错误页换成状态卡（状态码、当前身份 / 所需权限、请求 ID、返回与重登入口），并让错误页从会话 cookie 取回用户上下文，侧栏与页脚在出错时也能正常渲染。登录仍不开放自助注册，功能、数据与 /api/v1 调用方式**完全不变**，仍不引入前端构建链。
-> 变更明细见 [v1.13.1 发布说明](docs/releases/v1.13.1.md)。
+> 当前版本 **v1.14.0**（2026-12-11）。v1.14 把界面从上一版的中性灰重做成**数据驾驶舱**：深色侧栏配品牌胶囊、主按钮与统计卡按色相分区（靛蓝 / 青 / 琥珀 / 品红），对比表格的型号列头与最优值格按列着色，市场消息卡片的左侧色条**按消息源固定色相**（12 色环，同一来源全站同色，跨天、翻页都不变）。仍是 FastAPI + Jinja2 + 原生 JS 的服务端渲染，不引入前端构建链；功能、数据与 /api/v1 调用方式**完全不变**。
+> 变更明细见 [v1.14.0 发布说明](docs/releases/v1.14.0.md)。
 
 ## 界面预览
 
@@ -77,7 +77,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.13.1
+  ghcr.io/kid941005/competitive-board:1.14.0
 ```
 
 镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
@@ -904,9 +904,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.13.1`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.14.0`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.13.1` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.14.0` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -950,19 +950,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.13.1
+  ghcr.io/kid941005/competitive-board:1.14.0
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.13.1 -t competitive-board:1.13.1 ./backend
+docker build --build-arg APP_VERSION=1.14.0 -t competitive-board:1.14.0 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.13.1
+  competitive-board:1.14.0
 ```
 
 ### 配置项在哪改
@@ -973,7 +973,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.13.1` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.14.0` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1055,7 +1055,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.13.1`（[发布说明](docs/releases/v1.13.1.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.14.0`（[发布说明](docs/releases/v1.14.0.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
@@ -1092,12 +1092,12 @@ python tests/test_mcp_server.py       # 20 项：MCP 适配层（协议、参数
 python tests/test_entity_meta.py      # 13 项：建公司不丢字段、导入认自家公司、PATCH 改元信息、客户校验、审计
 python tests/test_ui_contract.py      # 10 项：页面渲染契约（StrictUndefined 下全页面、页脚版本号、选择器折叠与表头吸顶、flash 提示、403 页）
 python tests/test_search.py           # 13 项：检索（公司名/产品名/型号、多词 AND、通配符转义、matched）
-python tests/test_news.py             # 20 项：RSS/Atom 解析、条件请求 304、去重键（含 Google News 与官方 RSS 同标题、空白/股票代码归一）、游标翻页、页面渲染与权限、默认语言与代理设置
+python tests/test_news.py             # 21 项：RSS/Atom 解析、条件请求 304、去重键（含 Google News 与官方 RSS 同标题、空白/股票代码归一）、游标翻页、页面渲染与权限、默认语言与代理设置
 python tests/test_news_clip.py        # 10 项：手工补录（公众号字段、时间回退、批量增/重、单条失败隔离、权限）
 python tests/test_news_link.py        # 16 项：Google News 跳转页解析、按需跳转、后台回填、同原文合并、代理透传
 python tests/test_theme.py            #  5 项：主题选择、首屏无闪白、CSS data-theme 契约
 python tests/test_logging.py          #  6 项：JSON 日志字段、请求 ID 透传与页脚、访问日志字段、API meta 同源
-python tests/test_ui_theme.py        # 12 项：界面层引入顺序、登录与状态页、语义令牌浅深两套、应用外壳（侧栏/页面头）、页面头四段与统计条、四个工作页的页面头与统计带、密集表格规则、无模糊层、响应式断点、静态资源（旧玻璃层已下线）
+python tests/test_ui_theme.py        # 13 项：界面层引入顺序、登录与状态页、语义令牌浅深两套、应用外壳（侧栏/页面头）、页面头四段与统计条、四个工作页的页面头与统计带、密集表格规则、无模糊层、响应式断点、静态资源（旧玻璃层已下线）、驾驶舱皮肤令牌与色相面
 python tests/test_news_fetch.py      #  2 项：抓取解压上限（gzip 炸弹拒绝 / 限内正常解码）
 python tests/test_audit_fixes.py     #  4 项：审计回归（导入 CSRF 降级、对比键盘可达、主题 auto、来源 URL 白名单）
 node tests/js/test_datasheet_ui.js    # 12 项：导入页交互（无浏览器依赖）
@@ -1105,7 +1105,7 @@ node tests/js/test_filter.js          #  8 项：关键词过滤纯逻辑（与�
 # 注意：每个测试文件必须独立进程运行（共享 CIB_DATA_DIR，合并跑会互相污染）
 ```
 
-当前自动化测试共 **467 项**（后端 447 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
+当前自动化测试共 **469 项**（后端 449 + 前端 20）；此数字以本仓库当前逐文件 `pytest` 与 Node 测试为准。覆盖内容：
 
 - **对比逻辑**：最优值方向与并列、单一值不给最优、`target`/文本指标不判定、缺失不计零、容差不误判、完整度、指标按大类裁剪、CSV 导入四类错误
 - **规格书识别**：脚注防护、单位换算、**L/min 与 µL/min 必须换算而不是原样落库**、**紧贴数值的是别的单位时宁可不取**、**短英文别名不命中单词内部（kp ⊄ kPa）**、区间取上限（确认写入时温度会补出下限）、修饰语降权、别名不重复计数、多页页码
