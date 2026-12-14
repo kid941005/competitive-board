@@ -1507,12 +1507,27 @@ textarea:focus {
 @media (min-width: 1500px) {
   :root {
     --gutter: 32px;
+    --measure: 1400px;  /* 正文可读宽度上限 */
+  }
+
+  /* 整帧铺满（见 18.1.1）后内容列不再被 body 的 1680 上限兜住：2560 视口下统计带/时间线
+     会一路拉到 2256px 宽，读起来散架。这里给内容区一个可读宽度并在剩余空间里居中——
+     侧栏仍贴视口左缘 240px，只有内容列收口。顶栏和页脚是整帧元素，不参与收口。 */
+  .pane > :not(.pagebar):not(.appfoot) {
+    width: 100%;              /* 不写会退化成 fit-content：flex 子元素上一旦有 auto 外边距，align-items:stretch 就失效 */
+    max-width: var(--measure);
+    margin-inline: auto;
   }
 
   .content,
   .pane > .panel,
   .pane > .toolbar {
-    max-width: 1400px;
+    max-width: var(--measure);
+  }
+
+  /* 顶栏底色和分隔线仍整帧铺满，但标题/操作按钮与内容列左右对齐，不然宽屏下会和下方卡片错开一大截 */
+  .pane > .pagebar {
+    padding-inline: max(var(--gutter), calc((100% - var(--measure)) / 2));
   }
 }
 
@@ -1981,8 +1996,14 @@ textarea:focus {
   background: var(--surface);
 }
 
+/* 时间线随内容区铺满：v1.6.1 起就不再固定上限（宽屏两侧会各留一条画布），
+   v1.14 皮肤当时把 1000px 加了回来，这里去掉。宽度必须显式写 100%：
+   .pane 是 flex 列，光靠 margin: 0 auto 会让 auto 外边距吃掉剩余空间，
+   时间线退化成 fit-content——1914 视口实测只有 828px，两侧各留 250px 画布空白。 */
 .news-timeline {
-  max-width: 1000px;
+  width: 100%;
+  max-width: none;
+  margin: 0;
   padding: 0;
 }
 
@@ -2942,15 +2963,36 @@ textarea:focus {
   padding: 16px 12px 12px;
 }
 
-/* 侧栏贴到视口左缘：body 有 24px 内边距（app.css），宽屏还把内容列居中（上限 1680），
-   侧栏左边于是露出一条画布，在深色侧栏旁是一道 222 级的硬竖边。负外边距吃掉这段留白、
-   等量内边距把导航推回原位——几何完全不变，只是深色底延伸出去。末尾 16px 是兜底：
-   滚动条出现的瞬间 100vw 会比布局视口宽几像素。注意不能复用 --canvas-gutter，
-   它里面的 % 在这里会按侧栏自己的包含块（那 240px 的栅格列）算。 */
-.sidebar {
-  --side-bleed: calc(24px + max(0px, (100vw - 1680px) / 2) + 16px);
-  margin-left: calc(var(--side-bleed) * -1);
-  padding-left: calc(12px + var(--side-bleed));
+/* v1.14.2 起用 --side-bleed 负外边距把深色底「糊」到视口左缘，代价是深色块随视口线性变宽：
+   1914 视口 389px、2560 视口 712px —— 宽屏下左半边是一整块深色（v1.14.4 用户反馈「深色区很宽」）。
+   现在改成整帧铺满：带侧栏的页面 body 去掉 1680 上限与左右内边距，侧栏就是栅格里的 240px 一列、
+   贴视口左缘，内容区独占剩余宽度（内含内容仍有 1400px 上限，见第 12 节）。左边不再有被撑宽的深色块，
+   也不再有 24px 画布缝。只对 ≥901px 生效——更窄的视口侧栏折成顶部横条，仍需 body 的 24px 内边距。
+   登录页（.shell-bare）没有侧栏，继续用居中的 1680 上限 + 第 2 节的氛围光定位。 */
+@media (min-width: 901px) {
+  body:has(.sidebar) {
+    max-width: none;
+    margin: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  /* 氛围光按「内容列」定位（见第 2 节）；整帧铺满时内容列 = 视口，光回到 12% / 96% */
+  html:has(.sidebar) {
+    --canvas-gutter: 0px;
+    --canvas-col: 100%;
+  }
+
+  .sidebar {
+    margin-left: 0;
+    padding-left: 12px;
+  }
+
+  /* 侧栏内容不再随视口拉宽：底栏和导航行按栅格列宽收口，否则宽屏下选中态胶囊会被抻成
+     几百像素的长条（原来靠「导航被推到栅格列上」恰好限住宽度，改掉内边距后要显式限） */
+  .sidebar > * {
+    max-width: calc(var(--sidebar-w) - 24px);
+  }
 }
 
 /* 窄屏侧栏折成顶部横条（浅色、左右对称），不再贴边 */

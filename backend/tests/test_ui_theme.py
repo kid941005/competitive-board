@@ -152,6 +152,38 @@ def test_shell_and_component_rules():
         assert needle in text, f"ui.css 缺少 {needle!r}"
 
 
+def test_news_timeline_has_no_width_cap():
+    """时间线必须随内容列铺满。
+
+    v1.6.1 就把 max-width 上限去掉了（宽屏两侧不再留画布空白），v1.14 换皮时又加了
+    1000px 回来，1914 视口实测只剩 828px 宽、两侧各留 250px 空白。这里钉住：
+    最后一条 .news-timeline 规则必须是 width:100% + max-width:none。
+    只写 margin:0 auto 不够 —— .pane 是 flex 列，auto 外边距会让它退化成 fit-content。
+    """
+
+    text = _css()
+    start = text.rfind(".news-timeline {")
+    assert start != -1, "ui.css 缺少 .news-timeline 规则"
+    block = text[start:text.index("}", start)]
+    assert "width: 100%" in block, f"时间线没有铺满：{block!r}"
+    assert "max-width: none" in block, f"时间线仍有宽度上限：{block!r}"
+
+
+def test_sidebar_sits_on_viewport_edge():
+    """侧栏恒为 --sidebar-w 一列且贴视口左缘，内容区独占剩余宽度。
+
+    v1.14.2 用 --side-bleed 负外边距把深色底「糊」到视口左边，副作用是深色块随视口线性
+    变宽（1914 → 389px、2560 → 712px），宽屏下左半边是一整块深色。现在改成整帧铺满：
+    body 去掉 1680 上限与左右内边距，侧栏是栅格里的 240px 一列，内容区靠 --measure 收口。
+    """
+
+    text = _css()
+    assert "var(--side-bleed)" not in text, "旧的 --side-bleed 负外边距方案还在"
+    assert "body:has(.sidebar)" in text, "带侧栏的页面没有整帧铺满"
+    assert "--measure: 1400px" in text, "整帧铺满后内容区缺少可读宽度上限"
+    assert ".pane > :not(.pagebar):not(.appfoot) {" in text, "内容区没有按 --measure 收口"
+
+
 def test_no_blur_or_gradient_layers():
     text = _css()
     assert "backdrop-filter" not in text, (

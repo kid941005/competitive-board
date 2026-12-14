@@ -28,8 +28,8 @@
 看板自带轻量 RSS/Atom 抓取，不需要外部采集组件；`deploy/` 里的采集栈编排草稿（RSSHub / changedetection）
 仍**不参与看板本体部署**——要抓没有 RSS 的站点，再用 RSSHub 生成 feed 喂进来即可。
 
-> 当前版本 **v1.14.3**（2026-12-14）。v1.14.3 修参数对比页表格下方那块说明的排版：三个图例项各自挂了容器的类名 `.legend`（`display: flex; margin-top: 12px`），每项都成了整行宽的块级盒，页脚被撑成 170px 的竖条；现在改成一个 `inline-flex` 容器包三项，提示语与图例同一行、口径说明另起一行，页脚回到 66px，顺带修掉「未公开」虚线框在浅色下看不见、「未复核」圆点被画成方块两处配色缺陷。前两版的修正仍在：v1.14.2 把 v1.14.1 的范围扩到登录后的全部页面——深色侧栏左侧原来恒有一条 144px 画布带（body 内边距 + 宽屏居中留白），在深色底旁是一道 222 级的硬竖边，现在侧栏向左吃掉这段留白、导航位置逐像素不变；页面头（不透明色带）补上画布氛围光并与 html 一起固定到视口，右端那条 18 级台阶随之消失。仍是 FastAPI + Jinja2 + 原生 JS 的服务端渲染，不引入前端构建链；功能、数据与 /api/v1 调用方式**完全不变**。
-> 变更明细见 [v1.14.3 发布说明](docs/releases/v1.14.3.md)。
+> 当前版本 **v1.14.4**（2026-12-14）。v1.14.4 修两处宽度问题：市场消息页的时间线被 v1.14 皮肤加回了 `max-width: 1000px`，再叠上 flex 列里的 `margin: 0 auto`，1914 视口下只剩 828px、两侧各留 250px 画布空白，现在改回随内容列铺满；左侧深色区则来自 v1.14.2 的负外边距——它把宽屏居中留白也刷成了深色，深色块宽度 = 240px 栅格列 + 视口留白（1914 视口 389px、2560 视口 712px），现在改为整帧铺满：侧栏恒为一列 240px 并贴视口左缘，内容列另设 1400px 可读上限并在剩余空间里居中，顶栏标题与按钮同列对齐。前三版的修正仍在：v1.14.3 把对比页页脚从 170px 的竖条收回 66px 并修好两处图例配色；v1.14.2 把 v1.14.1 的范围扩到登录后的全部页面，页面头（不透明色带）补上画布氛围光并与 html 一起固定到视口。仍是 FastAPI + Jinja2 + 原生 JS 的服务端渲染，不引入前端构建链；功能、数据与 /api/v1 调用方式**完全不变**。
+> 变更明细见 [v1.14.4 发布说明](docs/releases/v1.14.4.md)。
 
 ## 界面预览
 
@@ -77,7 +77,7 @@ docker compose up -d
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
-  ghcr.io/kid941005/competitive-board:1.14.3
+  ghcr.io/kid941005/competitive-board:1.14.4
 ```
 
 镜像公开可拉，无需登录。首次启动会创建管理员，随机初始密码写在数据目录的 `.bootstrap-token`（权限 0600），日志里只有这个文件路径（`docker compose logs app` 能看到）。
@@ -904,9 +904,9 @@ python -m app.seed --force
 
 镜像内已处理：非 root 用户（uid 10001，可在 compose 的 `user:` 行改）、时区、数据卷、健康检查、启动时等待 PostgreSQL。默认不灌示例数据，见上文「默认是空库」。
 
-镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.14.3`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
+镜像名统一为 `ghcr.io/kid941005/competitive-board`，由 GitHub Actions 在 `v*` 标签或手动触发时构建：**先跑静态检查与全部测试，通过才推**。推送 `main` 或 Pull Request 也会跑同一套质量门禁，但不构建镜像。标签有 `1.14.4`（版本号）、`latest`、`sha-<7位>`，仅 amd64，公开可拉、无需登录。
 
-版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.14.3` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
+版本直接写在 `docker-compose.yml` 的 `image:` 那行，当前 `1.14.4` —— **固定版本而不是跟 `latest`**，避免某次 `up` 之后环境悄悄变了。升级就改这一行再 `docker compose pull`。
 
 ### 方式一：compose 拉镜像（推荐）
 
@@ -950,19 +950,19 @@ docker run -d --name competitive-board \
   -e TZ=Asia/Shanghai \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  ghcr.io/kid941005/competitive-board:1.14.3
+  ghcr.io/kid941005/competitive-board:1.14.4
 ```
 
 自己构建（标签沿用同一命名规则，便于之后切回官方镜像）：
 
 ```bash
-docker build --build-arg APP_VERSION=1.14.3 -t competitive-board:1.14.3 ./backend
+docker build --build-arg APP_VERSION=1.14.4 -t competitive-board:1.14.4 ./backend
 
 docker run -d --name competitive-board \
   -p 127.0.0.1:8000:8000 \
   -v competitive-board-data:/app/data \
   --restart unless-stopped \
-  competitive-board:1.14.3
+  competitive-board:1.14.4
 ```
 
 ### 配置项在哪改
@@ -973,7 +973,7 @@ docker run -d --name competitive-board \
 
 | 位置 | 当前值 | 作用 |
 |---|---|---|
-| `image:` 的标签 | `1.14.3` | 镜像版本。升级就改这里，再 `docker compose pull` |
+| `image:` 的标签 | `1.14.4` | 镜像版本。升级就改这里，再 `docker compose pull` |
 | `user:` | `10001:10001` | 容器运行身份。数据目录属主是别的 uid 时（NAS 共享目录常见）改这里，就不必 `chown` 目录；改 `"0:0"` 则以 root 运行 |
 | `ports:` | `127.0.0.1:8000:8000` | 宿主端口。只绑回环，对外访问需反向代理 |
 | `CIB_DATA_DIR` | `/app/data` | 数据目录（SQLite + 规格书文件） |
@@ -1055,7 +1055,7 @@ docker compose -f docker-compose.yml -f docker-compose.pg.yml exec -T db \
 
 采集栈里本应用对应 `api` 服务，`app` profile 才会启动，详见 `deploy/README.md`。
 
-> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.14.3`（[发布说明](docs/releases/v1.14.3.md)），`latest` 与 GitHub Latest 均指向它。
+> 镜像由 GitHub Actions 在版本标签下构建并发布，测试、构建状态与产物以 [Actions](https://github.com/kid941005/competitive-board/actions) 记录为准；当前发布版本为 `1.14.4`（[发布说明](docs/releases/v1.14.4.md)），`latest` 与 GitHub Latest 均指向它。
 
 ---
 
