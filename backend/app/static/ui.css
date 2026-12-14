@@ -1004,21 +1004,39 @@ textarea:focus {
   background: var(--accent);
 }
 
+/* 图例是一个容器（.legend > span 才是每一项），不是每一项各挂一个 .legend。
+   必须是 inline-flex：flex 会让三项各占一行、并各自吃一份 margin-top，
+   页脚因此长成一竖条（三项相隔 30 多像素）。 */
 .legend {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 14px;
-  margin: 12px 0 0;
+  gap: 6px 16px;
+  margin: 0 0 0 12px;
   color: var(--text-3);
   font-size: 12.5px;
+  vertical-align: middle;
 }
 
 .legend > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
 }
+
+/* 页脚：提示语与图例同一行，口径说明另起一行。
+   两行统一 12.5px —— 14px 的提示语和 12.5px 的图例并排会基线不齐。 */
+.foot {
+  padding: 14px 2px 2px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-3);
+}
+
+.foot p { margin: 0; }
+.foot p + p { margin-top: 6px; }
+.foot .foot-note { opacity: 0.82; }
 
 .table-empty {
   padding: 40px 16px;
@@ -2304,7 +2322,12 @@ textarea:focus {
 /* 图例色块可见化 */
 .sw { width: 10px; height: 10px; border-radius: 3px; }
 .sw.best { background: var(--best-bg); border: 1px solid color-mix(in srgb, var(--best-fg) 45%, transparent); }
-.sw.missing { border: 1px dashed var(--text-3); }
+/* 「未公开」用空心虚线框表达「这格没有值」；虚线本身很细，再给一层极淡填充才看得见，
+   直接取 --text-3 在浅色主题里几乎与白底同色 */
+.sw.missing {
+  border: 1px dashed color-mix(in srgb, var(--text-2) 55%, transparent);
+  background: color-mix(in srgb, var(--text-2) 8%, transparent);
+}
 .sw.unv { background: var(--warn); }
 .legend { color: var(--text-2); }
 
@@ -3483,6 +3506,11 @@ th.metric-col {
 
 .legend .sw {
   border-radius: 3px;
+}
+
+/* 表格里的未复核标记是圆点，图例必须同一个形状，否则对不上号 */
+.legend .sw.unv {
+  border-radius: 50%;
 }
 
 .tabs {

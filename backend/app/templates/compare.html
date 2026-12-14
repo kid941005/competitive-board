@@ -198,11 +198,14 @@
 </div>
 
 <footer class="foot">
-  <p>
+  <p class="foot-hint">
     点击任意数值可查看来源与抓取时间。
-    <span class="legend"><i class="sw best"></i>最优值</span>
-    <span class="legend"><i class="sw missing"></i>未公开</span>
-    <span class="legend"><i class="sw unv"></i>未复核</span>
+    {# 图例是一个容器，不是三个容器：.legend 用 inline-flex，三项才并排在同一行 #}
+    <span class="legend">
+      <span><i class="sw best"></i>最优值</span>
+      <span><i class="sw missing"></i>未公开</span>
+      <span><i class="sw unv"></i>未复核</span>
+    </span>
   </p>
   <p class="foot-note">数据来自厂商公开资料与文献典型值；标橙点者为未人工复核，使用前请按现行数据手册核对。</p>
 </footer>
