@@ -135,12 +135,23 @@
 
 /* ── 2. 基础排版 ─────────────────────────────────────────────────────────── */
 html {
-  background: var(--bg);
+  /* 画布氛围光挂在 html 上，铺满整个视口、body 透明透出。
+     但光要按内容列定位（body 居中、上限 1680px，见 app.css）：直接写 12% / 96% 会以视口为基准，
+     宽屏下右半边光落进留白里，body 边缘照样会出现一道色差。故先把"内容列左侧留白"算出来再偏移。 */
+  --canvas-gutter: max(0px, calc((100% - 1680px) / 2));  /* 内容列左侧留白 */
+  --canvas-col: min(1680px, 100%);                        /* 内容列宽度 */
+  background:
+    radial-gradient(900px 520px at calc(var(--canvas-gutter) + var(--canvas-col) * 0.12) -8%,
+                    rgba(99, 102, 241, 0.1), transparent 60%),
+    radial-gradient(760px 460px at calc(var(--canvas-gutter) + var(--canvas-col) * 0.96) 0%,
+                    rgba(8, 145, 178, 0.08), transparent 58%),
+    var(--bg);
 }
 
 body {
-  margin: 0;
-  background: var(--bg);
+  /* 宽屏上限 1680px（见 app.css）必须配合居中，否则 ≥1680 视口下整站贴左、右侧露底色 */
+  margin: 0 auto;
+  background: transparent;
   color: var(--text);
   font-family: var(--font);
   font-size: 15px;
@@ -2360,6 +2371,16 @@ textarea:focus {
   background: var(--surface-2);
 }
 
+/* 登录页左栏要贴到视口左边缘：否则它左边会露出一条比栏底暗 5 级的画布（body 内边距 24px，
+   宽屏再加内容列居中留白），那就是一道贯穿全高的竖线。用等量 padding 把栏内内容推回原位，
+   观感不变、只是底色延伸出去。多算部分被视口左缘裁掉（左溢出不产生滚动条），所以宁多勿少：
+   末尾额外 16px 兜底，抵消滚动条出现的瞬间 100vw 与布局视口不一致造成的几像素缺口。 */
+.shell-bare .auth-aside {
+  --auth-bleed: calc(24px + max(0px, (100vw - 1680px) / 2) + 16px);
+  margin-left: calc(var(--auth-bleed) * -1);
+  padding-left: calc(46px + var(--auth-bleed));
+}
+
 .auth-brand {
   display: flex;
   align-items: center;
@@ -2656,6 +2677,11 @@ textarea:focus {
     border-bottom: 1px solid var(--line);
   }
 
+  /* 左栏仍要贴视口左缘（见 .shell-bare .auth-aside），内边距跟着一起收窄 */
+  .shell-bare .auth-aside {
+    padding-left: calc(22px + var(--auth-bleed));
+  }
+
   .auth-lead-wrap {
     margin-top: 10px;
   }
@@ -2880,13 +2906,7 @@ textarea:focus {
   }
 }
 
-/* 画布：极淡的双色氛围光，让整页不再是一块灰板 */
-body {
-  background:
-    radial-gradient(900px 520px at 12% -8%, rgba(99, 102, 241, 0.1), transparent 60%),
-    radial-gradient(760px 460px at 96% 0%, rgba(8, 145, 178, 0.08), transparent 58%),
-    var(--bg);
-}
+/* 画布：极淡的双色氛围光已上移到 html（见第 2 节），body 保持透明以免盖住它 */
 
 /* ── 18.1 侧栏：深色底 + 色相图标 + 渐变选中条 ─────────────────────────── */
 .sidebar {

@@ -10,6 +10,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv_dev/
 venv/
 .pytest_cache/
 .mypy_cache/
@@ -29,3 +30,6 @@ Thumbs.db
 
 # ── 运行产物 ────────────────────────────────────────────────
 *.log
+
+# ── 本地排查用的静态复现页与截图（只在本机看样式，不进仓库） ──
+_repro/
