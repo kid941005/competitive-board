@@ -146,6 +146,9 @@ html {
     radial-gradient(760px 460px at calc(var(--canvas-gutter) + var(--canvas-col) * 0.96) 0%,
                     rgba(8, 145, 178, 0.08), transparent 58%),
     var(--bg);
+  /* 固定在视口上：气氛光不该随页面长度变形（% 会按 html 盒高算），也要和不透明的页面头
+     逐像素对齐（页面头用同一份渐变 + fixed，见 18.2 节）。 */
+  background-attachment: fixed;
 }
 
 body {
@@ -2916,6 +2919,25 @@ textarea:focus {
   padding: 16px 12px 12px;
 }
 
+/* 侧栏贴到视口左缘：body 有 24px 内边距（app.css），宽屏还把内容列居中（上限 1680），
+   侧栏左边于是露出一条画布，在深色侧栏旁是一道 222 级的硬竖边。负外边距吃掉这段留白、
+   等量内边距把导航推回原位——几何完全不变，只是深色底延伸出去。末尾 16px 是兜底：
+   滚动条出现的瞬间 100vw 会比布局视口宽几像素。注意不能复用 --canvas-gutter，
+   它里面的 % 在这里会按侧栏自己的包含块（那 240px 的栅格列）算。 */
+.sidebar {
+  --side-bleed: calc(24px + max(0px, (100vw - 1680px) / 2) + 16px);
+  margin-left: calc(var(--side-bleed) * -1);
+  padding-left: calc(12px + var(--side-bleed));
+}
+
+/* 窄屏侧栏折成顶部横条（浅色、左右对称），不再贴边 */
+@media (max-width: 900px) {
+  .sidebar {
+    margin-left: 0;
+    padding-left: 10px;
+  }
+}
+
 .sidebar .brand {
   color: #f2f4ff;
   padding: 2px 6px 16px;
@@ -3007,7 +3029,15 @@ textarea:focus {
 
 /* ── 18.2 页面头：加一条渐变聚焦线，标题更有分量 ───────────────────────── */
 .pagebar {
-  background: color-mix(in srgb, var(--bg) 86%, var(--surface));
+  /* 页面头是不透明色带，必须把画布气氛光一起画上：否则右端正好切在青光最亮处，
+     实测 244→226 的 18 级台阶。fixed 让渐变以视口为参照，与 html 上那份逐像素对齐。 */
+  background:
+    radial-gradient(900px 520px at calc(var(--canvas-gutter) + var(--canvas-col) * 0.12) -8%,
+                    rgba(99, 102, 241, 0.1), transparent 60%),
+    radial-gradient(760px 460px at calc(var(--canvas-gutter) + var(--canvas-col) * 0.96) 0%,
+                    rgba(8, 145, 178, 0.08), transparent 58%),
+    color-mix(in srgb, var(--bg) 86%, var(--surface));
+  background-attachment: fixed;
   border-bottom: 1px solid var(--line);
   box-shadow: 0 14px 30px -30px rgba(16, 24, 48, 0.55);
 }
