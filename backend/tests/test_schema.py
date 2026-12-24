@@ -364,6 +364,78 @@ def test_v12_merges_same_title_across_sources_and_rekeys_non_google():
         assert any("重复市场消息" in (row.object_label or "") for row in logs)
 
 
+# ── 2e. v14+v15：动态配图、副标题、分类、头像列（旧库加列、旧数据不丢、幂等）────────
+def test_v14_v15_add_news_media_fields_preserving_old_rows_and_are_idempotent():
+    """模拟 v13 旧库没有四个媒体字段：v14 加 image_url、v15 加其余三列；旧消息原样保留且可写可读。"""
+    engine = _temp_engine("v14.db")
+    SQLModel.metadata.create_all(engine)
+    now = datetime.now(timezone.utc)
+    with Session(engine) as s:
+        s.add(NewsSource(id=1, name="旧库消息源", url="https://example.com/legacy-v14", enabled=True))
+        s.commit()
+        s.add(
+            NewsItem(
+                source_id=1,
+                guid="legacy-v13",
+                url="https://example.com/legacy-v14/news",
+                title="升级前的老消息",
+                summary="升级前的老摘要",
+                published_at=now,
+                dedupe_key="legacy-v14-key",
+            )
+        )
+        s.commit()
+    fresh = schema.migrate(engine)
+    assert fresh["to"] == schema.CURRENT_SCHEMA_VERSION == 15
+    new_cols = ("image_url", "kicker", "category", "avatar_url")
+    with engine.begin() as conn:
+        for column in new_cols:
+            conn.exec_driver_sql(f"ALTER TABLE news_items DROP COLUMN {column}")
+        conn.execute(text("UPDATE schema_meta SET value = '13' WHERE key = 'version'"))
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(news_items)").fetchall()}
+        assert not (set(new_cols) & columns), "测试前提：降回没有媒体字段的 v13 表结构"
+
+    result = schema.migrate(engine)
+    assert result["from"] == 13 and result["to"] == 15
+    assert any(step.startswith("v14") for step in result["applied"]), result
+    assert any(step.startswith("v15") for step in result["applied"]), result
+    with engine.connect() as conn:
+        columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(news_items)").fetchall()}
+        assert set(new_cols) <= columns
+        old_rows = conn.execute(text(
+            "SELECT title, summary, url, image_url, kicker, category, avatar_url FROM news_items"
+        )).fetchall()
+        assert old_rows == [("升级前的老消息", "升级前的老摘要", "https://example.com/legacy-v14/news", None, None, None, None)]
+
+    image = "https://cdn.example.com/legacy-v14/new-image.jpg"
+    with Session(engine) as s:
+        row = s.exec(select(NewsItem).where(NewsItem.title == "升级前的老消息")).one()
+        row.image_url = image
+        row.kicker = "旧库补上的眉题"
+        row.category = "压电风扇"
+        row.avatar_url = "https://cdn.example.com/legacy-v14/avatar.jpg"
+        s.add(row)
+        s.commit()
+    again = schema.migrate(engine)
+    assert again["applied"] == [], "已是 v15 的库重复启动不应再执行任何迁移"
+    # 即使迁移函数被直接重复调用，也必须识别已有列并原样返回。
+    with Session(engine) as s:
+        schema._v14_news_image_url(s)
+        s.commit()
+        schema._v15_news_feed_fields(s)
+        s.commit()
+        schema._v14_news_image_url(s)
+        s.commit()
+        schema._v15_news_feed_fields(s)
+        s.commit()
+    with Session(engine) as s:
+        row = s.exec(select(NewsItem).where(NewsItem.title == "升级前的老消息")).one()
+        assert row.image_url == image and row.summary == "升级前的老摘要"
+        assert (row.kicker, row.category) == ("旧库补上的眉题", "压电风扇")
+        assert row.avatar_url == "https://cdn.example.com/legacy-v14/avatar.jpg"
+
+
+
 # ── 3. v3：合并风量/静压两套指标 ────────────────────────────────────────────
 def test_v3_merges_fan_metrics_and_drops_vacuum():
     """跨大类对比里出现两行流量、两行静压 —— 迁移要把风扇那套并进气泵那套。

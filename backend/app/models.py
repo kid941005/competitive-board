@@ -320,6 +320,12 @@ class NewsItem(SQLModel, table=True):
     # Google News 的 <link> 是跳转页（news.google.com/rss/articles/...），浏览器打开
     # 常只看到一个需要 JS 的空白页。这里缓存解析出的原文地址，模板优先用它。
     real_url: str | None = Field(default=None, max_length=1000)
+    # Agent 推送可带的配图地址；RSS 暂不提取，为空时页面不占位。
+    image_url: str | None = Field(default=None, max_length=1000)
+    # Agent 推送可带的副标题/眉题、分类与头像图（均可空；旧消息 NULL，不回填）。
+    kicker: str | None = Field(default=None, max_length=200)
+    category: str | None = Field(default=None, max_length=100)
+    avatar_url: str | None = Field(default=None, max_length=1000)
     title: str
     summary: str | None = None
     lang: str = Field(default="zh")

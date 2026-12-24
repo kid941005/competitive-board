@@ -1,28 +1,30 @@
-{# 单张消息卡片：首屏与无限滚动共用这一份宏，避免两处结构漂移。
-
-   版式参考 aihot.news：左侧时刻 + 时间轴圆点 + 右侧卡片。
-   圆点与竖线由 CSS 画，这里只给结构。 #}
+{# 单张动态：首屏与无限滚动分片共用这一份宏，结构只在模板里写一次。
+   - 左侧头像三级兜底：avatar_url 图 → category 映射图标 avatar_icon → avatar_text 首字；
+   - 右侧依次为可选 kicker 副标题、标题+相对时间、纯文本摘要、带分类的来源行、
+     可选圆角配图与轻操作行；
+   - summary / kicker / category 一律按纯文本转义输出，不把外部内容当 HTML；
+     配图与头像加载失败由 news.js 移除（头像退回图标/首字），不留破图。 #}
 {% macro card(item) %}
-<article class="news-card" data-day="{{ item.day }}" data-lang="{{ item.lang }}"
-         style="--card-h: var(--hue-{{ 1 + item.source_id % 12 }})">
-  <div class="news-time">
-    <time datetime="{{ item.published_iso }}" title="{{ item.published_full }}">{{ item.published_hm }}</time>
-  </div>
-  <div class="news-rail" aria-hidden="true"></div>
-  <div class="news-body">
-    <div class="news-meta">
-      <span class="news-source">{{ item.source_name }}</span>
-      {% if item.entity_name %}<span class="news-entity">{{ item.entity_name }}</span>{% endif %}
+<article class="feed-item" data-day="{{ item.day }}" data-lang="{{ item.lang }}">
+  {% if item.avatar_url %}
+  <div class="feed-avatar feed-avatar-image" aria-hidden="true"><img src="{{ item.avatar_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="feed-avatar-fallback">{% if item.avatar_icon %}<span class="feed-avatar-glyph">{{ item.avatar_icon }}</span>{% else %}{{ item.avatar_text }}{% endif %}</span></div>
+  {% elif item.avatar_icon %}
+  <div class="feed-avatar feed-avatar-icon" aria-hidden="true"><span class="feed-avatar-glyph">{{ item.avatar_icon }}</span></div>
+  {% else %}
+  <div class="feed-avatar" aria-hidden="true">{{ item.avatar_text }}</div>
+  {% endif %}
+  <div class="feed-body">
+    {% if item.kicker %}<p class="feed-kicker">{{ item.kicker }}</p>{% endif %}
+    <div class="feed-title-row">
+      <h3 class="feed-title">{% if item.link %}<a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>{% else %}{{ item.title }}{% endif %}</h3>
+      <time class="feed-time" datetime="{{ item.published_iso }}" title="{{ item.published_full }}">{{ item.published_rel }}</time>
     </div>
-    <h3 class="news-title">
-      {% if item.link %}
-      <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
-      {% else %}{{ item.title }}{% endif %}
-    </h3>
-    {% if item.summary %}<p class="news-summary">{{ item.summary }}</p>{% endif %}
-    <div class="news-foot">
-      <time class="news-full" datetime="{{ item.published_iso }}">{{ item.published_full }}</time>
-      {% if item.link %}<a class="news-link" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">原文</a>{% endif %}
+    {% if item.summary %}<p class="feed-text">{{ item.summary }}</p>{% endif %}
+    <div class="feed-meta">{% if item.entity_name %}<b>{{ item.entity_name }}</b> · {% endif %}{% if item.category %}<span class="feed-category">{{ item.category }}</span> · {% endif %}{{ item.source_name }}</div>
+    {% if item.image_url %}<a class="feed-img" href="{{ item.link or item.image_url }}" target="_blank" rel="noopener noreferrer"><img src="{{ item.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"></a>{% endif %}
+    <div class="feed-actions">
+      <button type="button" class="feed-act" data-fav="{{ item.id }}" aria-pressed="false">♡ 收藏</button>
+      {% if item.link %}<a class="feed-act" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">↗ 原文</a>{% endif %}
     </div>
   </div>
 </article>

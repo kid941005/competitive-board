@@ -143,30 +143,191 @@ def test_shell_and_component_rules():
         ".tab.on",
         '.switch input[type=\"checkbox\"]',
         ".chip",
-        ".news-timeline {",
-        ".news-body",
-        ".news-day-head",
+        ".feed {",
+        ".feed-item {",
+        ".feed-avatar {",
         ":focus-visible",
         "prefers-reduced-motion",
     ):
         assert needle in text, f"ui.css 缺少 {needle!r}"
 
 
-def test_news_timeline_has_no_width_cap():
-    """时间线必须随内容列铺满。
+def test_feed_column_matches_muse_motion_layout():
+    """v1.15: 市场消息改为参考 muse.ai/feed 的单列动态信息流（谁发布了什么）。
 
-    v1.6.1 就把 max-width 上限去掉了（宽屏两侧不再留画布空白），v1.14 换皮时又加了
-    1000px 回来，1914 视口实测只剩 828px 宽、两侧各留 250px 空白。这里钉住：
-    最后一条 .news-timeline 规则必须是 width:100% + max-width:none。
-    只写 margin:0 auto 不够 —— .pane 是 flex 列，auto 外边距会让它退化成 fit-content。
+    模板只平铺条目：左侧发布者首字头像，右侧标题+相对时间、完整正文、来源行、
+    可选圆角配图与收藏/原文轻操作；筛选收紧为信息流上方常驻的一行，不再有统计卡、
+    日期分组或弹层。样式核心参数与改版说明一致，全部走 feed-* 命名与语义令牌。
     """
+    templates = ROOT / "backend/app/templates"
+    news = (templates / "news.html").read_text(encoding="utf-8")
+    card = (templates / "_news_card.html").read_text(encoding="utf-8")
+    for needle in (
+        '<div class="feed-page">',
+        'class="filters feed-filters"',
+        'id="newsWall"',
+        'class="feed"',
+        'data-cursor="{{ next_cursor }}"',
+        'data-entity="{{ entity_id }}"',
+        'data-source="{{ source_id }}"',
+        'data-q="{{ keyword }}"',
+        '{% for item in items %}{{ card(item) }}{% endfor %}',
+        '<div class="feed-more" id="newsMore">',
+        'id="newsMoreBtn"',
+        'name="q"',
+        'name="entity"',
+        'name="source"',
+        'class="btn sm feed-filter-submit">筛选</button>',
+        'class="btn ghost sm feed-filter-clear" href="/news"',
+    ):
+        assert needle in news, f"news.html 缺少动态信息流结构 {needle!r}"
+    for legacy in (
+        "statrow", "news-day", "news-timeline", "news-filterbox", "news-filters",
+        "data-last-day", "group[\"items\"]", "data-day-label",
+    ):
+        assert legacy not in news, f"news.html 仍保留旧统计/分组/弹层 {legacy!r}"
+
+    for needle in (
+        '<article class="feed-item" data-day="{{ item.day }}" data-lang="{{ item.lang }}">',
+        '<div class="feed-avatar" aria-hidden="true">{{ item.avatar_text }}</div>',
+        '<div class="feed-body">',
+        'class="feed-title-row"',
+        '<h3 class="feed-title">',
+        '<time class="feed-time" datetime="{{ item.published_iso }}" title="{{ item.published_full }}">{{ item.published_rel }}</time>',
+        '<p class="feed-text">{{ item.summary }}</p>',
+        'class="feed-meta"',
+        '{% if item.entity_name %}<b>{{ item.entity_name }}</b> · {% endif %}{% if item.category %}<span class="feed-category">{{ item.category }}</span> · {% endif %}{{ item.source_name }}',
+        '{% if item.kicker %}<p class="feed-kicker">{{ item.kicker }}</p>{% endif %}',
+        '{% if item.avatar_url %}',
+        '<div class="feed-avatar feed-avatar-image" aria-hidden="true"><img src="{{ item.avatar_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"><span class="feed-avatar-fallback">{% if item.avatar_icon %}<span class="feed-avatar-glyph">{{ item.avatar_icon }}</span>{% else %}{{ item.avatar_text }}{% endif %}</span></div>',
+        '{% elif item.avatar_icon %}',
+        '<div class="feed-avatar feed-avatar-icon" aria-hidden="true"><span class="feed-avatar-glyph">{{ item.avatar_icon }}</span></div>',
+        '{% if item.image_url %}<a class="feed-img" href="{{ item.link or item.image_url }}" target="_blank" rel="noopener noreferrer">',
+        '<img src="{{ item.image_url }}" alt="" loading="lazy" referrerpolicy="no-referrer">',
+        '<div class="feed-actions">',
+        '<button type="button" class="feed-act" data-fav="{{ item.id }}" aria-pressed="false">♡ 收藏</button>',
+        '<a class="feed-act" href="{{ item.link }}" target="_blank" rel="noopener noreferrer">↗ 原文</a>',
+    ):
+        assert needle in card, f"动态卡片缺少 feed 结构/内容 {needle!r}"
+    assert card.count("<img") == 2, "配图与头像图各一个条件 img（均有 if 守卫）"
+    assert "|safe" not in card and "{{ item.summary |" not in card, "摘要必须保持纯文本转义"
+    for legacy in (
+        'class="news-', "item.published_ago", "item.source_mark", "news-body",
+        "news-rail", "item.source_mark", "item.published_ago",
+    ):
+        assert legacy not in card, f"卡片仍带旧结构/字段 {legacy!r}"
+
+    js = (STATIC / "news.js").read_text(encoding="utf-8")
+    for needle in (
+        "function formatRelative(iso, fallback)",
+        "function refreshRelativeTimes(root)",
+        'scope.querySelectorAll("time.feed-time")',
+        "window.setInterval(function () { refreshRelativeTimes(wall); }, 60000);",
+        "function appendCards(html)",
+        'holder.querySelectorAll(".feed-item")',
+        "wall.appendChild(fragment);",
+        'fetch("/news/items?"',
+        "IntersectionObserver",
+        'rootMargin: "600px 0px"',
+        "function syncFavorites(root)",
+        'button.classList.toggle("is-favorited", on);',
+        'window.localStorage.getItem(favoriteKey(id))',
+        'window.localStorage.setItem(favoriteKey(id), "1")',
+        'wall.addEventListener("click", function (event)',
+        'wall.addEventListener("error", function (event)',
+        "function hideBrokenImage(img)",
+        'target.closest(".feed-img, .feed-avatar-image")',
+        'img.closest(".feed-avatar-image")',
+        'avatar.classList.add("is-fallback")',
+        '"加载失败，请刷新页面重试（"',
+    ):
+        assert needle in js, f"news.js 缺少动态流行为 {needle!r}"
+    for legacy in (
+        "MIN_COL_WIDTH", "desiredColumns", "is-masonry", "ResizeObserver", "news-col",
+        "openSection(", "currentBody", "is-collapsed", "data-day-label",
+        "news-filterbox", "news-card", "news-ago", "querySelectorAll(\".news-",
+    ):
+        assert legacy not in js, f"news.js 仍保留旧瀑布流/时间线/弹层逻辑 {legacy!r}"
 
     text = _css()
-    start = text.rfind(".news-timeline {")
-    assert start != -1, "ui.css 缺少 .news-timeline 规则"
+    for needle in (
+        ".feed {",
+        "max-width: 720px;",
+        "margin: 0 auto;",
+        ".feed-item {",
+        "display: flex;",
+        "gap: 12px;",
+        "padding: 18px 2px 22px;",
+        "border-bottom: 1px solid var(--line);",
+        ".feed-avatar {",
+        "flex: 0 0 34px;",
+        "border-radius: 50%;",
+        ".feed-title {",
+        "font-size: 16px;",
+        "font-weight: 650;",
+        "line-height: 1.45;",
+        ".feed-time {",
+        "font-size: 13px;",
+        "white-space: nowrap;",
+        ".feed-text {",
+        "font-size: 15px;",
+        "line-height: 1.65;",
+        ".feed-meta {",
+        "font-size: 12.5px;",
+        ".feed-img img {",
+        "max-height: 320px;",
+        "object-fit: cover;",
+        "border-radius: 16px;",
+        ".feed-actions {",
+        "gap: 26px;",
+        "font-size: 13.5px;",
+        ".feed-act {",
+        ".feed-filters {",
+        ".feed-avatar-image img {",
+        ".feed-avatar-icon {",
+        ".feed-avatar-glyph {",
+        ".feed-kicker {",
+        "object-fit: cover;",
+        "border: 1px solid var(--line);",
+    ):
+        assert needle in text, f"ui.css 缺少新版动态信息流规则 {needle!r}"
+    for legacy in (
+        ".news-card", ".news-body", ".news-day", ".news-timeline", ".news-avatar",
+        ".news-ago", ".news-filterbox", ".news-feed-page", ".news-wall",
+        ".news-col {", "--news-gap:", "grid-template-columns: 44px minmax(0, 1fr);",
+    ):
+        assert legacy not in text, f"ui.css 仍保留已无引用的旧 news 样式 {legacy!r}"
+
+    start = text.find(".feed-item {")
     block = text[start:text.index("}", start)]
-    assert "width: 100%" in block, f"时间线没有铺满：{block!r}"
-    assert "max-width: none" in block, f"时间线仍有宽度上限：{block!r}"
+    assert "border: 0;" not in block and "background: transparent;" in block, (
+        f"动态条目应无卡片底色/外框，只用细线分隔：{block!r}"
+    )
+    start = text.find(".feed-text {")
+    block = text[start:text.index("}", start)]
+    assert "overflow: visible;" in block and "-webkit-line-clamp" not in block, (
+        "动态流正文必须完整展示，不能按行截断"
+    )
+
+
+def test_feed_narrow_viewport_rules_and_semantic_tokens():
+    """≤640px：信息流满宽、标题 15px、配图限高 240px；颜色只走语义令牌以自动跟随深浅色。"""
+    text = _css()
+    section = text[text.find("── 18.13"):]
+    assert section, "ui.css 缺少 18.13 动态信息流章节"
+    for token in (
+        "var(--surface)", "var(--line)", "var(--text)", "var(--text-2)",
+        "var(--text-3)", "var(--accent)", "var(--accent-soft)",
+    ):
+        assert token in section, f"feed 样式没有使用语义令牌 {token}"
+    mobile = section[section.index("@media (max-width: 640px) {"):]
+    for needle in (".feed-item {", ".feed-title {", "font-size: 15px;", ".feed-img img {", "max-height: 240px;", ".feed {", "max-width: none;"):
+        assert needle in mobile, f"≤640px 缺少动态流适配规则 {needle!r}"
+    desktop_filters = section[
+        section.index(".feed-filters {"):section.index(".feed-filter-search {")
+    ]
+    assert "flex-wrap: nowrap;" in desktop_filters, "桌面筛选应收紧为一行"
+    assert "flex-wrap: wrap;" in mobile, "窄屏筛选应允许折行避免溢出"
 
 
 def test_sidebar_sits_on_viewport_edge():
@@ -213,7 +374,7 @@ def test_assets_are_served():
     assert c.get("/static/glass.js").status_code == 404
 
 def test_page_header_system_and_stats():
-    """v1.12: 页面头分成 区块标签 / 标题 / 元信息 / 操作区，市场消息多一条统计带。"""
+    """v1.12 页面头四段保持；v1.15 起市场消息不再显示四格统计带，统计组件改由消息源管理页守住。"""
     c = _boot()
     html = c.get("/news").text
     for needle in (
@@ -222,14 +383,15 @@ def test_page_header_system_and_stats():
         'class="pagebar-title"',
         'class="pagebar-meta"',
         'class="pagebar-actions"',
-        'class="statrow"',
-        'class="stat-label"',
-        'class="stat-value"',
         'class="usercard"',
         'class="iconbtn"',
         'class="sidefoot"',
     ):
-        assert needle in html, f"v1.12 页面头/统计条缺少 {needle!r}"
+        assert needle in html, f"页面头/用户区缺少 {needle!r}"
+    assert 'class="statrow"' not in html, "市场消息页已去掉统计行，避免重复占位"
+    stats = c.get("/admin/news").text
+    for needle in ('class="statrow"', 'class="stat-label"', 'class="stat-value"'):
+        assert needle in stats, f"其它页面仍应保留共享统计组件 {needle!r}"
     compare = c.get("/compare").text
     assert 'class="pagebar-meta"' in compare, "对比页也要有页头元信息"
     assert not (ROOT/"backend/app/templates/_pagebar.html").exists(), "旧页面条模板应已删除"
@@ -312,10 +474,10 @@ def test_dashboard_v2_skin_tokens_and_surfaces():
         "--hue-12:",
         "--stat-h:",
         "linear-gradient(180deg, var(--side-bg)",
-        ".news-card",
+        ".feed-item",
         "th.prod-col",
         ".sidenav a.on",
-        ".news-body::before",
+        ".feed-avatar",
     ):
         assert needle in text, f"ui.css 缺少 v2 皮肤 {needle!r}"
     assert "backdrop-filter" not in text, "v2 不用毛玻璃，避免掉帧"

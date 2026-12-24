@@ -29,7 +29,7 @@ from . import audit, news_sources, range_pair
 from .models import Adoption, NewsItem, NewsSource, Product, ProductSpec, SpecMetric
 
 # 当前代码期望的表结构版本。加一版就在这里改一个数字，并在 MIGRATIONS 末尾追加一步。
-CURRENT_SCHEMA_VERSION = 13
+CURRENT_SCHEMA_VERSION = 15
 
 _VERSION_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -895,6 +895,36 @@ def _v13_credential_lifecycle(session: Session) -> None:
     )
 
 
+def _v14_news_image_url(session: Session) -> None:
+    """news_items 加可空的 image_url：Agent 推送带图时入库，旧库升级不丢行。
+
+    复用 _add_column：SQLite 先查 PRAGMA 再加列，PostgreSQL 用 ADD COLUMN IF NOT EXISTS；
+    两边都可重复执行。
+    """
+    _add_column(
+        session.connection(),
+        "news_items",
+        "image_url",
+        "image_url VARCHAR(1000)",
+        "image_url VARCHAR(1000)",
+    )
+
+
+def _v15_news_feed_fields(session: Session) -> None:
+    """news_items 加副标题/分类/头像地址（均可空）；image_url 已由 v14 补齐。
+
+    照 _add_column：SQLite 先查 PRAGMA 再加列，PostgreSQL 用 ADD COLUMN IF NOT EXISTS，
+    两边幂等。旧消息新列为 NULL，不回填、不丢数据；是否显示由模板/前端按三级兜底决定。
+    """
+    conn = session.connection()
+    for column, ddl in (
+        ("kicker", "kicker VARCHAR(200)"),
+        ("category", "category VARCHAR(100)"),
+        ("avatar_url", "avatar_url VARCHAR(1000)"),
+    ):
+        _add_column(conn, "news_items", column, ddl, ddl)
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "baseline（建表由 create_all 完成）", _v1_baseline),
     Migration(2, "型号与参数加唯一索引（先合并存量重复）", _v2_unique_indexes),
@@ -910,6 +940,8 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(12, "市场消息：全源同标题去重", _v12_news_title_dedupe),
     Migration(13, "凭据闭环：强制改密标记 + 令牌归属账号（停止/降级/改密一并吊销）",
               _v13_credential_lifecycle),
+    Migration(14, "市场消息：支持动态配图地址 image_url", _v14_news_image_url),
+    Migration(15, "市场消息：副标题、分类与头像地址", _v15_news_feed_fields),
 )
 
 

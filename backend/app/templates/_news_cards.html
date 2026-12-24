@@ -1,4 +1,4 @@
-{# 无限滚动的分片：只吐卡片，日期分组由 news.js 接到已有分组末尾。
-   服务端不切组 —— 一页可能正好从某天中间开始，交给前端判断才能避免重复日期头。 #}
+{# 无限滚动的分片：只吐动态条目本身，不平铺任何额外容器或分组头。
+   news.js 按时间倒序把每条 .feed-item 直接追加到当前信息流末尾。 #}
 {% from "_news_card.html" import card %}
 {% for item in items %}{{ card(item) }}{% endfor %}

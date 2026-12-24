@@ -46,7 +46,6 @@ def news_page(
     page = news.query_items(
         session, entity_id=entity, source_id=source, keyword=q
     )
-    groups = news.group_by_day(page["items"])
     options = news.filter_options(session)
     return templates.TemplateResponse(
         request=request,
@@ -57,8 +56,7 @@ def news_page(
             sset,
             page_title="市场消息",
             active="news",
-            groups=groups,
-            last_day=groups[-1]["day"] if groups else "",
+            items=page["items"],
             next_cursor=page["next_cursor"] or "",
             total=page["total"],
             entity_id=entity or "",

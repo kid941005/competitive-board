@@ -842,99 +842,7 @@ body {
 #prodFilterHint { color: var(--text-3); }
 .picker-empty { margin: 6px 0 0; }
 
-/* ── 市场消息时间线 ───────────────────────────────────────────
- * 单列、按天分组、时间倒序：左侧时刻 + 时间轴圆点竖线 + 右侧卡片。
- * 为什么不用多列瀑布流：倒序时间线拆到多列后视线要来回跳，越往下越难判断哪条更新。
- * 竖线用 .news-day-body::before 画，圆点用 .news-rail::before，二者靠列宽对齐。
- */
-.news-timeline { max-width: 900px; margin: 0 auto; padding: 0 16px 8px; }
-.news-day { position: relative; }
-.news-day-head {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; margin: 0; padding: 18px 4px 8px;
-  border: 0; background: none; font: inherit; text-align: left; cursor: pointer;
-}
-.news-day-date { font-size: 17px; font-weight: 650; color: var(--text); }
-.news-day-count { font-size: 14px; color: var(--text-3); }
-.news-day-caret {
-  margin-left: 6px; font-size: 14px; color: var(--text-3);
-  transition: transform .15s;
-}
-.news-day.is-collapsed .news-day-caret { transform: rotate(-90deg); }
-.news-day.is-collapsed .news-day-body { display: none; }
-.news-day-body { position: relative; }
-.news-day-body::before {
-  content: ""; position: absolute; top: 23px; bottom: 12px; left: 56px;
-  width: 2px; background: var(--line);
-}
-.news-card {
-  display: grid; grid-template-columns: 44px 24px minmax(0, 1fr);
-  align-items: start;
-}
-.news-time {
-  grid-column: 1; padding-top: 15px; text-align: right;
-  font-size: 14px; color: var(--text-3); font-variant-numeric: tabular-nums;
-}
-.news-rail { grid-column: 2; position: relative; align-self: stretch; }
-.news-rail::before {
-  content: ""; position: absolute; top: 18px; left: 50%; margin-left: -5px;
-  width: 10px; height: 10px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 3px var(--bg);
-}
-.news-body {
-  grid-column: 3; display: flex; flex-direction: column; gap: 6px;
-  margin: 0 0 12px 6px; padding: 13px 16px;
-  border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface);
-  transition: border-color .12s, box-shadow .12s;
-}
-.news-body:hover { border-color: var(--line-strong); box-shadow: 0 4px 14px rgba(16, 24, 40, .07); }
-.news-meta { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--text-3); }
-.news-entity {
-  padding: 1px 8px; border-radius: 999px;
-  background: var(--accent-soft); color: var(--accent);
-  font-weight: 600; white-space: nowrap;
-}
-.news-source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.news-title { margin: 0; font-size: 18px; line-height: 1.5; font-weight: 650; }
-.news-title a { color: var(--text); text-decoration: none; }
-.news-title a:hover { color: var(--accent); text-decoration: underline; }
-.news-summary {
-  margin: 0; font-size: 15.5px; line-height: 1.65; color: var(--text-2);
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.news-foot {
-  display: flex; gap: 10px; align-items: center;
-  margin-top: 4px; font-size: 13.5px; color: var(--text-3);
-}
-.news-full { font-variant-numeric: tabular-nums; }
-.news-link { margin-left: auto; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.news-link:hover { text-decoration: underline; }
-.news-more { display: flex; justify-content: center; padding: 16px 16px 8px; }
-.news-more.is-done { color: var(--text-3); font-size: 14px; }
 
-/* 手工补录 */
-.clip-form { display: flex; flex-direction: column; gap: 12px; }
-.clip-urls {
-  width: 100%; box-sizing: border-box; resize: vertical;
-  padding: 9px 11px; border: 1px solid var(--line-strong); border-radius: var(--radius);
-  font-family: var(--mono); font-size: 14.5px; line-height: 1.6;
-  color: var(--text); background: var(--surface);
-}
-.clip-urls:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.clip-row { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
-.clip-row .ds-field { flex: 0 0 240px; }
-@media (max-width: 640px) {
-  .news-timeline { padding: 0 8px 8px; }
-  .news-card { grid-template-columns: 0 20px minmax(0, 1fr); }
-  .news-time { display: none; }
-  .news-day-body::before { left: 10px; }
-  .news-body { margin-left: 8px; padding: 12px 13px; }
-  .news-title { font-size: 17px; }
-}
-.news-filters { padding: 0 16px 12px; }
-.news-filters .search { min-width: 240px; }
 
 /* ── 消息源管理 ── */
 .inline-form { display: inline; margin: 0; }
@@ -959,12 +867,10 @@ body {
 .pill-err { color: #b91c1c; font-size: 14px; }
 :root[data-theme="dark"] .pill-err { color: #fca5a5; }
 :root[data-theme="dark"] .source-error { color: #fca5a5; }
-:root[data-theme="dark"] .news-body:hover { box-shadow: none; }
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme="auto"] .pill-err { color: #fca5a5; }
   :root[data-theme="auto"] .source-error { color: #fca5a5; }
-  :root[data-theme="auto"] .news-body:hover { box-shadow: none; }
 }
 /* ── 主题切换控件 ───────────────────────────────────────────
  * 三档：跟随系统 / 浅色 / 深色。选择存 localStorage，由 theme.js 落到
@@ -1004,16 +910,16 @@ body {
   .mainnav a { padding: 5px 9px; font-size: 14.5px; }
   .panel { padding: 12px 12px; }
   .panel-head { flex-wrap: wrap; gap: 6px 10px; }
-  .filters, .news-filters, .prod-filters, .ds-form, .logfilters, .scope-pick, .import-actions {
+  .filters, .prod-filters, .ds-form, .logfilters, .scope-pick, .import-actions {
     flex-wrap: wrap; gap: 8px;
   }
-  .search, .news-filters .search, .picker-tools .picker-search {
+  .search, .picker-tools .picker-search {
     flex: 1 1 100%; width: auto; min-width: 0;
   }
-  .news-filters .ds-select, .filters .ds-select {
+  .filters .ds-select {
     flex: 1 1 calc(50% - 4px); width: auto; min-width: 0;
   }
-  .news-filters .btn, .filters .btn { flex: 0 0 auto; }
+  .filters .btn { flex: 0 0 auto; }
   .ds-input { width: 100%; min-width: 0; }
   .ds-field .ds-select { width: 100%; min-width: 0; }
   .ds-field, .ds-field.grow, .clip-row .ds-field { flex: 1 1 100%; }

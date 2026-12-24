@@ -54,7 +54,7 @@ from .news_fetch import (
     fetch_feed,
     parse_feed,
 )
-from .timeutil import fmt_local, iso_utc, to_local
+from .timeutil import fmt_local, iso_utc, relative_time
 
 DEFAULT_REFRESH_MINUTES = 60
 STARTUP_DELAY_SECONDS = 20
@@ -78,35 +78,34 @@ def _proxy_for(session: Session, url: str) -> str | None:
     return (raw or "").strip() or None
 
 
-_WEEKDAYS = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")
+def _avatar_text(*names: str | None) -> str:
+    """动态头像首字：优先归属公司，其次来源名；都取不到时用「讯」。"""
+    for name in names:
+        text = (name or "").strip()
+        if text:
+            return text[0]
+    return "讯"
 
 
-def _day_parts(value: datetime | None) -> tuple[str, str]:
-    """日期分组键与中文标题："2026-11-27" / "11月27日 星期五"。
+# Muse 动态现有分类的图标（与落地说明逐项一致）；不在表内或为空时模板退回 avatar_text。
+_AVATAR_ICONS: dict[str, str] = {
+    "压电风扇": "🌀",
+    "压电微泵": "💧",
+    "压电液泵": "💧",
+    "压电气泵": "💧",
+    "驱动芯片": "🔌",
+    "压电专利": "📄",
+    "专利": "📄",
+    "手机散热": "📱",
+    "客户端": "📱",
+    "友商动态": "🏭",
+    "论文": "🎓",
+}
 
-    为什么按本地时区分组而不是按 UTC 日期：22:00 UTC 的消息在北京时间是次日 06:00，
-    按 UTC 分组会把它排到前一天的组里，用户看到的日期就和卡片上的时刻对不上。
-    """
-    local = to_local(value)
-    if local is None:
-        return "", ""
-    return local.strftime("%Y-%m-%d"), f"{local.month}月{local.day}日 {_WEEKDAYS[local.weekday()]}"
 
-
-def group_by_day(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """把时间倒序的条目切成按天的分组，供模板渲染日期头。
-
-    分组必须保持原顺序：条目已经是倒序的，相邻同一天合并即可，
-    不能先按天排序再组 —— 那样组内顺序会乱。
-    """
-    groups: list[dict[str, Any]] = []
-    for item in items:
-        if not groups or groups[-1]["day"] != item["day"]:
-            groups.append({"day": item["day"], "label": item["day_label"], "items": []})
-        groups[-1]["items"].append(item)
-    for group in groups:
-        group["count"] = len(group["items"])
-    return groups
+def _avatar_icon(category: str | None) -> str | None:
+    """分类图标；未配置的分类返回 None，由前端按 avatar_text 首字兜底。"""
+    return _AVATAR_ICONS.get((category or "").strip())
 
 
 # ── 入库 ────────────────────────────────────────────────────────────────────
@@ -459,16 +458,23 @@ def query_items(
             "published_label": fmt_local(item.published_at, "%m-%d %H:%M"),
             "published_full": fmt_local(item.published_at, "%Y-%m-%d %H:%M"),
             "published_iso": iso_utc(item.published_at) or "",
+            # 动态流的「刚刚 / N分钟前 / 昨天…」由服务端先给出，news.js 再按浏览器时钟刷新
+            "published_rel": relative_time(item.published_at),
+            "image_url": item.image_url,
+            "kicker": item.kicker,
+            "category": item.category,
+            "avatar_url": item.avatar_url,
             "source_id": source_id,
             "source_name": source_name,
             "source_url": source_url,
             "entity_name": entity_name,
+            "avatar_text": _avatar_text(entity_name, source_name),
+            "avatar_icon": _avatar_icon(item.category),
+            "day": fmt_local(item.published_at, "%Y-%m-%d"),
         }
         for item, source_id, source_name, source_url, entity_name in rows
     ]
-    # 日期分组键在这里补，模板只负责排版
     for item in items:
-        item["day"], item["day_label"] = _day_parts(item["published_at"])
         # 「原文」要跳真实文章：Google News 的链接是跳转页，解析过的直接用原文地址，
         # 还没解析的走站内 /news/item/{id}/go 现解析（约 1~3 秒）并缓存。
         item["link"] = item["real_url"] or (

@@ -1700,6 +1700,30 @@ def _news_push_entity(
     return exact
 
 
+_NEWS_PUSH_MEDIA_FIELDS = ("image_url", "kicker", "category", "avatar_url")
+
+
+def _news_push_url(raw: str | None) -> str | None:
+    """可选媒体外链：只收 http(s)，非法或超长就拒绝该字段（None），不拖累整批。"""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    url = safe_url(text)
+    if not url or not url.lower().startswith(("http://", "https://")):
+        return None
+    if len(url) > 1000:
+        return None
+    return url
+
+
+def _news_push_text(raw: str | None, limit: int) -> str | None:
+    """kicker/category：去首尾空白，空字符串存 NULL，超长截断到列宽。"""
+    text = (raw or "").strip()
+    if not text:
+        return None
+    return text[:limit].strip() or None
+
+
 @router.post("/news")
 def push_news(
     body: NewsPushIn,
@@ -1708,9 +1732,9 @@ def push_news(
     session: Session = Depends(get_session),
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
 ):
-    """Agent 批量把市场消息推进 /news 时间线。
+    """Agent 批量把市场消息推进 /news 动态流。
 
-    只收标题、链接、摘要、发布时间与归属公司；链接按规范化地址去重，
+    收标题、链接、摘要、配图、发布时间与归属公司；链接按规范化地址去重，
     同一条消息重复推送不会写两遍。首次写入会创建保留源「Agent 推送」。
     """
     key = _idem_key(principal, idempotency_key)
@@ -1744,6 +1768,11 @@ def push_news(
                     "链接必须是 http(s) 地址",
                     field=f"items[{index}].url",
                 )
+        # 媒体字段按说明宽松处理：非法/超长 URL 只丢该字段，kicker/category 清洗后存 NULL。
+        image_url = _news_push_url(item.image_url)
+        kicker = _news_push_text(item.kicker, 200)
+        category = _news_push_text(item.category, 100)
+        avatar_url = _news_push_url(item.avatar_url)
         published = item.published_at or now
         if published.tzinfo is None:
             published = published.replace(tzinfo=timezone.utc)
@@ -1765,6 +1794,10 @@ def push_news(
         prepared.append({
             "title": title,
             "url": url,
+            "image_url": image_url,
+            "kicker": kicker,
+            "category": category,
+            "avatar_url": avatar_url,
             "summary": summary,
             "published_at": published,
             "entity": entity,
@@ -1776,24 +1809,47 @@ def push_news(
         })
 
     keys = [p["dedupe_key"] for p in prepared]
-    existing = set(session.exec(
-        select(NewsItem.dedupe_key).where(NewsItem.dedupe_key.in_(keys))
-    ).all())
+    existing_rows = {
+        row.dedupe_key: row
+        for row in session.exec(select(NewsItem).where(NewsItem.dedupe_key.in_(keys))).all()
+    }
     seen: set[str] = set()
-    aligned: list[tuple[dict, NewsItem | None, str]] = []
-    created = duplicated = 0
+    aligned: list[tuple[dict, NewsItem | None, str, dict[str, str | None]]] = []
+    created = updated = duplicated = 0
     for rec in prepared:
         dedupe = rec["dedupe_key"]
-        if dedupe in existing or dedupe in seen:
+        if dedupe in seen:
             duplicated += 1
-            aligned.append((rec, None, "duplicated"))
+            aligned.append((rec, None, "duplicated", {f: rec[f] for f in _NEWS_PUSH_MEDIA_FIELDS}))
             continue
         seen.add(dedupe)
+        row = existing_rows.get(dedupe)
+        if row is not None:
+            # 重复推送不重写标题/摘要/链接/时间，只给原来为空的媒体字段补值；已有值不覆盖。
+            changed = False
+            for field in _NEWS_PUSH_MEDIA_FIELDS:
+                incoming = rec[field]
+                if incoming is not None and not getattr(row, field):
+                    setattr(row, field, incoming)
+                    changed = True
+            if changed:
+                session.add(row)
+                updated += 1
+                outcome = "updated"
+            else:
+                duplicated += 1
+                outcome = "duplicated"
+            aligned.append((rec, row, outcome, {f: getattr(row, f) for f in _NEWS_PUSH_MEDIA_FIELDS}))
+            continue
         row = NewsItem(
             source_id=source.id,
             entity_id=rec["entity_id"],
             guid=rec["guid"],
             url=rec["url"],
+            image_url=rec["image_url"],
+            kicker=rec["kicker"],
+            category=rec["category"],
+            avatar_url=rec["avatar_url"],
             title=rec["title"],
             summary=rec["summary"],
             lang=rec["lang"],
@@ -1802,9 +1858,8 @@ def push_news(
             dedupe_key=dedupe,
         )
         session.add(row)
-        aligned.append((rec, row, "created"))
+        aligned.append((rec, row, "created", {f: rec[f] for f in _NEWS_PUSH_MEDIA_FIELDS}))
         created += 1
-
     dry = _is_dry(request, body)
     if dry:
         session.rollback()
@@ -1821,7 +1876,21 @@ def push_news(
                 label=f"{created} 条市场消息",
                 origin="api",
                 changes=[{"field": "推送", "old": None, "new": f"{created} 条"}],
-                note=f"来源 {source.name}，重复 {duplicated} 条",
+                note=f"来源 {source.name}，补全 {updated} 条，重复 {duplicated} 条",
+                request_id=_rid(),
+            )
+        if updated:
+            actor, kind = _actor(principal)
+            audit.record(
+                session,
+                actor=actor,
+                actor_kind=kind,
+                action="update",
+                object_type="news_item",
+                label=f"{updated} 条市场消息补齐媒体字段",
+                origin="api",
+                changes=[{"field": "补字段", "old": None, "new": f"{updated} 条"}],
+                note=f"来源 {source.name}，重复推送只补空字段",
                 request_id=_rid(),
             )
 
@@ -1830,20 +1899,25 @@ def push_news(
             "id": row.id if row is not None else None,
             "title": rec["title"],
             "url": rec["url"],
+            "image_url": shown["image_url"],
+            "kicker": shown["kicker"],
+            "category": shown["category"],
+            "avatar_url": shown["avatar_url"],
             "published_at": iso_utc(rec["published_at"]),
             "entity": rec["entity_name"],
             "status": status,
         }
-        for rec, row, status in aligned
+        for rec, row, status, shown in aligned
     ]
     data = {
         "source": {"id": source_id, "name": source_name},
         "items": data_items,
         "created": created,
+        "updated": updated,
         "duplicated": duplicated,
     }
     if dry:
-        return ok(data, dry_run=True, hint="预演：未落库，status=created 表示将会写入")
+        return ok(data, dry_run=True, hint="预演：未落库，status=created/updated 表示将会写入")
     resp = ok(data, status=201 if created else 200)
     _remember(session, key, "POST", "/api/v1/news", request_hash, resp)
     session.commit()
@@ -2267,8 +2341,10 @@ def tool_manifest(_p: Principal = Depends(require_scope("read"))):
             "name": "push_news",
             "method": "POST", "path": "/api/v1/news",
             "description": (
-                "把市场消息批量推进「市场消息」时间线（/news）。每条只需标题；"
+                "把市场消息批量推进「市场消息」动态流（/news）。每条只需标题；"
                 "有链接就按规范化地址去重，重复推送不会写两遍。"
+                "可带配图 image_url、副标题 kicker、分类 category、头像 avatar_url（可选，http(s)）；"
+                "重复推送命中去重键时只补为空的媒体字段、不覆盖已有值，回执 updated。"
                 "公司可传 entity_id 或 entity_name（必须是已有公司，不会隐式建档）。"
                 "支持 dry_run 与 Idempotency-Key。"
             ),
@@ -2285,6 +2361,10 @@ def tool_manifest(_p: Principal = Depends(require_scope("read"))):
                             "properties": {
                                 "title": {"type": "string", "description": "消息标题"},
                                 "url": {"type": "string", "description": "原文链接，http(s)"},
+                                "image_url": {"type": "string", "description": "可选配图链接，http(s)"},
+                                "kicker": {"type": "string", "description": "可选副标题/眉题；去首尾空白，空串存 NULL"},
+                                "category": {"type": "string", "description": "可选分类（如 压电风扇）；用于分类头像图标"},
+                                "avatar_url": {"type": "string", "description": "可选头像图链接，http(s)；为空时按分类图标/首字兜底"},
                                 "summary": {"type": "string", "description": "摘要；可带简单 HTML，会清洗"},
                                 "published_at": {"type": "string", "format": "date-time",
                                                  "description": "发布时间，ISO 8601；省略为当前时间"},

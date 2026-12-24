@@ -97,7 +97,11 @@ class TokenIn(BaseModel):
 
 
 class NewsPushItem(BaseModel):
-    """一条由 Agent 推送的市场消息。只收标题、链接、摘要、时间与归属公司。"""
+    """一条由 Agent 推送的市场消息：标题、链接、摘要、时间、归属公司及可选媒体/分类信息。
+
+    四个媒体字段不设 Pydantic max_length：URL 超长按说明拒绝该字段而非整批 422，
+    由 push_news 逐条清洗（http(s) 校验、截断/置空）。
+    """
 
     title: str = Field(min_length=1, max_length=500)
     url: str | None = Field(default=None, max_length=1000)
@@ -107,6 +111,10 @@ class NewsPushItem(BaseModel):
     entity_name: str | None = Field(default=None, max_length=200)
     lang: str | None = None
     guid: str | None = Field(default=None, max_length=500)
+    image_url: str | None = None
+    kicker: str | None = None
+    category: str | None = None
+    avatar_url: str | None = None
 
 
 class NewsPushIn(BaseModel):
